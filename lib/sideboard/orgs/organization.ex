@@ -69,16 +69,5 @@ defmodule Sideboard.Orgs.Organization do
   Turns arbitrary text into a URL slug with a short random suffix so personal
   workspaces never collide.
   """
-  def slugify(text) do
-    base =
-      text
-      |> String.downcase()
-      |> String.replace(~r/[^a-z0-9]+/, "-")
-      |> String.trim("-")
-      |> String.slice(0, 40)
-      |> String.trim("-")
-
-    suffix = Base.encode32(:crypto.strong_rand_bytes(3), case: :lower, padding: false)
-    if base == "", do: "org-#{suffix}", else: "#{base}-#{suffix}"
-  end
+  def slugify(text), do: Sideboard.Slug.generate(text, "org")
 end
