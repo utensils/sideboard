@@ -205,6 +205,9 @@ defmodule Sideboard.OAuth do
       not PKCE.valid_challenge?(params["code_challenge"]) ->
         {:error, "invalid_request", "a PKCE code_challenge is required"}
 
+      not (is_nil(params["state"]) or is_binary(params["state"])) ->
+        {:error, "invalid_request", "state must be a string"}
+
       params["code_challenge_method"] != "S256" ->
         {:error, "invalid_request", "code_challenge_method must be S256"}
 

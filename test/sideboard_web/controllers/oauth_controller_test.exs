@@ -137,6 +137,20 @@ defmodule SideboardWeb.OAuthControllerTest do
       assert html_response(conn, 400) =~ "doesn&#39;t match"
     end
 
+    test "a malformed state is an error, not a crash", %{conn: conn, challenge: challenge} do
+      stub_cimd()
+      params = authorize_params(cimd_url(), challenge, %{"state" => ["a", "b"]})
+
+      {_base, query} =
+        conn
+        |> log_in_user(user_fixture())
+        |> get(~p"/oauth/authorize?#{params}")
+        |> location_params()
+
+      assert query["error"] == "invalid_request"
+      refute query["state"]
+    end
+
     test "returns other errors to the client with state and iss", %{
       conn: conn,
       challenge: challenge

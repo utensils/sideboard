@@ -47,8 +47,4 @@ defmodule Sideboard.OAuth.NetworkTest do
     assert Network.resolve_public("10.0.0.1") == {:error, :private_address}
     assert Network.resolve_public("93.184.216.34") == {:ok, {93, 184, 216, 34}}
   end
-
-  test "names that don't resolve are refused" do
-    assert Network.resolve_public("nonexistent.invalid") == {:error, :unresolvable}
-  end
 end

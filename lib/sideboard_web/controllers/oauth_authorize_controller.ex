@@ -81,7 +81,9 @@ defmodule SideboardWeb.OAuthAuthorizeController do
         |> render(:error, page_title: "Can't connect", message: client_error_message(reason))
 
       {:error, :redirect, redirect_uri, error, description} ->
-        redirect_back(conn, %{redirect_uri: redirect_uri, state: params["state"]},
+        state = if is_binary(params["state"]), do: params["state"]
+
+        redirect_back(conn, %{redirect_uri: redirect_uri, state: state},
           error: error,
           error_description: description
         )
