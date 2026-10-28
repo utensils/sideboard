@@ -9,9 +9,13 @@ we have settled on. Phoenix/Elixir coding guidelines from the generator are in
 ## Workflow
 
 - Tool versions are pinned in `mise.toml`; run `mise install` first. CI reads the
-  same file via `jdx/mise-action`. The one exception is the `Dockerfile`
-  `ELIXIR_VERSION`/`OTP_VERSION` args (Docker can't read `mise.toml`): bump them
-  in the same commit as `mise.toml`, and make sure the `hexpm/elixir` tag exists.
+  same file via `jdx/mise-action`. The exceptions are the `Dockerfile`
+  `ELIXIR_VERSION`/`OTP_VERSION` and `NODE_IMAGE` args (Docker can't read
+  `mise.toml`): bump them in the same commit as `mise.toml`, and make sure the
+  image tags exist.
+- Node is only for `npm ci` of the editor packages in `assets/package.json`
+  (run by `mix assets.setup`); esbuild and tailwind stay on their Elixir
+  wrappers. Pin exact npm versions.
 - Before finishing any change run `mix precommit` (compile with warnings as
   errors, unused-deps check, format, `credo --strict`, tests).
 - **Commit messages follow Conventional Commits** (`feat:`, `fix:`, `chore:`,
