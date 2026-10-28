@@ -113,11 +113,46 @@ we have settled on. Phoenix/Elixir coding guidelines from the generator are in
   org, and resolve the owner's role from the *current* membership on every
   request. Each token has its own `Agent`; `Sideboard.Agents.label/1` is the
   one place that formats "Claude (Sean's)".
+- OAuth access tokens (`sb_at_…`) are accepted alongside PATs; `McpBearerAuth`
+  dispatches on the prefix. For OAuth tokens only, `McpScopeCheck` answers a
+  `tools/call` lacking the tool's scope with HTTP 403 `insufficient_scope` so
+  clients can step up; PATs and role failures stay tool errors. Every tool
+  defines `required_action/0` and authorizes with it; `SideboardMCP.tool_action/1`
+  reads it, so the two can't drift.
 - MCP tests can't be `async`: tool handlers run in anubis-supervised
   processes outside the test's `$callers`, so the sandbox must be shared. Use
   `SideboardMCP.TestClient`.
 - The design guide lives in `priv/design_guide.md` and must only reference
   theme tokens that `Sideboard.Themes` defines (a test checks this).
+
+## OAuth
+
+- `Sideboard.OAuth` is the authorization server; the issuer is the app origin.
+  Clients are public only (no secrets, `token_endpoint_auth_method: none`).
+  A `client_id` starting with `https://` is a Client ID Metadata Document;
+  anything else must be a DCR client (`sb_dcr_…`, deprecated fallback).
+- CIMD fetches go through `Sideboard.OAuth.CIMD` only: resolve with
+  `Network.resolve_public/1` (every address must be public), connect to that
+  pinned IP with `connect_options: [hostname: host]`, no redirects, 5 s, 8 KB.
+  Cache from `Cache-Control`, clamped to 5 min–24 h; never cache failures. Tests
+  stub HTTP with `Req.Test` and DNS with `Sideboard.TestResolver`.
+- Redirect URIs must be HTTPS or loopback HTTP and match exactly, except
+  loopback ports. Client or redirect URI errors render our page and never
+  redirect; all other authorize errors redirect with `state` and `iss`.
+- `resource` is required on authorize and code exchange and must equal
+  `OAuth.canonical_resource/0`; tokens store it and `/mcp` re-checks it.
+- Codes last 60 s; access tokens 1 h; refresh tokens 30 d and rotate on every
+  use. Tokens from one authorization share a `family_id`: replaying a used code
+  or refresh token revokes the family, not the whole grant, so the same client
+  signed in elsewhere keeps working. Code exchange and refresh lock their row
+  (`FOR UPDATE`) and return errors without rolling back, to keep revocations.
+- One `Grant` and one `Agent` per (org, user, client), upserted on
+  re-authorization. Grants are created at code exchange, not consent.
+  Disconnecting revokes the grant and all its tokens.
+- The consent POST re-validates the whole request from its params; never trust
+  hidden fields. Show the client's verified host (CIMD) or say it's
+  self-registered (DCR), the redirect host, and a warning for loopback
+  redirects. Never render `logo_uri` or link `client_uri`.
 
 ## UI
 

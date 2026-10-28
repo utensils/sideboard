@@ -31,17 +31,30 @@ Agents use Sideboard through its MCP server at `/mcp` (Streamable HTTP). It
 serves both the stateless 2026-07-28 protocol and the earlier session-based
 ones.
 
+**With OAuth (recommended).** Add the server and let the client sign in:
+
+```sh
+claude mcp add --transport http sideboard http://localhost:4000/mcp
+```
+
+Then run `/mcp` in Claude Code and choose to authenticate. Sideboard asks you
+to log in, pick a workspace and approve what the agent may do. Connected
+agents are listed, and can be disconnected, under **Connected agents**
+(`/o/<workspace>/connections`).
+
+**With a personal API token**, for scripts and clients without OAuth:
+
 1. In a workspace, open **API tokens** from the workspace menu
    (`/o/<workspace>/tokens`), pick scopes and create a token.
-2. Add the server to your client, for example Claude Code:
+2. Pass it as a header:
 
    ```sh
    claude mcp add --transport http sideboard http://localhost:4000/mcp \
      --header "Authorization: Bearer sb_pat_..."
    ```
 
-A token acts as you in that one workspace, limited to its scopes and to your
-role. OAuth sign-in for MCP clients is coming next.
+Either way the agent acts as you in that one workspace, limited to the scopes
+you approved and to your role.
 
 ## Checks
 
