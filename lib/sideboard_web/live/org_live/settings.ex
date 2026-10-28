@@ -28,6 +28,9 @@ defmodule SideboardWeb.OrgLive.Settings do
         >
           Members
         </.link>
+        <.link role="tab" navigate={~p"/o/#{@current_scope.org.slug}/settings/theme"} class="tab">
+          Theme
+        </.link>
       </div>
 
       <section :if={@live_action == :general}>

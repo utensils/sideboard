@@ -204,88 +204,125 @@ defmodule Sideboard.Library do
   end
 
   @doc """
-  Finds artifacts whose title, description or visible text contains every
-  word of `query`, best matches (title hits) first.
+  Full-text search over title (weighted highest), description and the
+  current version's visible text. Every word must match; the last one also
+  matches as a prefix, so results come while typing. Best matches first.
 
-  Options: `:folder_id`, `:tags` (artifacts must carry all of them) and
-  `:limit` (default 20, at most 50). Returns `{artifact, snippet}` pairs,
-  where the snippet is the text around the first match.
+  Options: `:folder_id`, `:tags` (artifacts must carry all of them), `:limit`
+  (default 20, at most 50) and `:highlight`. Returns `{artifact, snippet}`
+  pairs. The snippet is plain text, or with `highlight: true` a list of
+  `{:match | :text, string}` segments for the UI to mark up (never HTML).
   """
   def search_artifacts(%Scope{} = scope, query, opts \\ []) do
     if Policy.can?(scope, :read) do
-      words = query |> to_string() |> String.split() |> Enum.take(8)
+      terms = search_terms(query)
       limit = opts |> Keyword.get(:limit, 20) |> min(50) |> max(1)
 
       from(a in Artifact,
         join: v in Version,
         on: v.id == a.current_version_id,
         where: a.org_id == ^Scope.org_id(scope),
-        order_by: [desc: a.updated_at, desc: a.id],
         limit: ^limit,
-        preload: [:tags],
-        select: {a, v.text_content}
+        preload: [:tags]
       )
-      |> filter_words(words)
+      |> filter_terms(terms)
+      |> rank_and_snippet(terms)
       |> filter_folder(opts[:folder_id])
       |> filter_tags(opts[:tags] || [])
-      |> rank_title_hits(words)
       |> Repo.all()
-      |> Enum.map(fn {artifact, text} -> {artifact, snippet(text, words)} end)
+      |> Enum.map(fn {artifact, snippet} ->
+        segments = highlight_segments(snippet || "")
+
+        {artifact,
+         if(opts[:highlight], do: segments, else: Enum.map_join(segments, &elem(&1, 1)))}
+      end)
     else
       []
     end
   end
 
-  defp filter_words(query, words) do
-    Enum.reduce(words, query, fn word, query ->
-      pattern = "%" <> escape_like(word) <> "%"
+  # Letters and digits only, so terms are safe to hand to to_tsquery.
+  defp search_terms(query) do
+    ~r/[\p{L}\p{N}]+/u
+    |> Regex.scan(to_string(query))
+    |> List.flatten()
+    |> Enum.take(8)
+  end
+
+  defp tsquery(terms), do: Enum.map_join(terms, " & ", &(&1 <> ":*"))
+
+  defp filter_terms(query, terms) do
+    Enum.reduce(terms, query, fn term, query ->
+      term = term <> ":*"
 
       where(
         query,
-        [a, v],
-        ilike(a.title, ^pattern) or ilike(a.description, ^pattern) or
-          ilike(v.text_content, ^pattern)
+        [a],
+        fragment(
+          "? @@ (to_tsquery('english', ?) || to_tsquery('simple', ?))",
+          a.search_vector,
+          ^term,
+          ^term
+        )
       )
     end)
   end
 
-  defp filter_tags(query, tags), do: Enum.reduce(tags, query, &filter_tag(&2, &1))
+  @start_sel "\uE000"
+  @stop_sel "\uE001"
+  @headline_options "StartSel=#{@start_sel}, StopSel=#{@stop_sel}, MaxWords=30, MinWords=12, MaxFragments=2, FragmentDelimiter=\" … \""
 
-  defp rank_title_hits(query, []), do: query
-
-  defp rank_title_hits(query, [word | _]) do
-    pattern = "%" <> escape_like(word) <> "%"
-
-    from([a] in exclude(query, :order_by),
-      order_by: [desc: ilike(a.title, ^pattern), desc: a.updated_at]
+  defp rank_and_snippet(query, []) do
+    from([a, v] in query,
+      order_by: [desc: a.updated_at, desc: a.id],
+      select: {a, fragment("left(?, 200)", v.text_content)}
     )
   end
 
-  defp escape_like(word), do: String.replace(word, ~r/[\\%_]/, "\\\\\\0")
+  defp rank_and_snippet(query, terms) do
+    q = tsquery(terms)
 
-  defp snippet(text, []), do: String.slice(text || "", 0, 160)
-
-  defp snippet(text, [word | _]) do
-    text = text || ""
-
-    case :binary.match(String.downcase(text), String.downcase(word)) do
-      {at, _} ->
-        start = max(at - 60, 0)
-        prefix = if start > 0, do: "…", else: ""
-        prefix <> (text |> binary_part(start, min(200, byte_size(text) - start)) |> trim_utf8())
-
-      :nomatch ->
-        String.slice(text, 0, 160)
-    end
+    from([a, v] in query,
+      order_by: [
+        desc:
+          fragment(
+            "ts_rank_cd(?, to_tsquery('english', ?) || to_tsquery('simple', ?))",
+            a.search_vector,
+            ^q,
+            ^q
+          ),
+        desc: a.updated_at
+      ],
+      select:
+        {a,
+         fragment(
+           "ts_headline('english', left(?, 100000), to_tsquery('english', ?) || to_tsquery('simple', ?), ?)",
+           v.text_content,
+           ^q,
+           ^q,
+           ^@headline_options
+         )}
+    )
   end
 
-  # Byte slicing can split a multi-byte character at either end.
-  defp trim_utf8(binary) do
-    case String.chunk(binary, :valid) |> Enum.filter(&String.valid?/1) do
-      [] -> ""
-      chunks -> Enum.join(chunks)
-    end
+  defp highlight_segments(snippet) do
+    snippet
+    |> String.split(@start_sel)
+    |> Enum.with_index()
+    |> Enum.flat_map(fn
+      {text, 0} ->
+        [{:text, text}]
+
+      {part, _} ->
+        case String.split(part, @stop_sel, parts: 2) do
+          [match, rest] -> [{:match, match}, {:text, rest}]
+          [text] -> [{:text, text}]
+        end
+    end)
+    |> Enum.reject(fn {_, text} -> text == "" end)
   end
+
+  defp filter_tags(query, tags), do: Enum.reduce(tags, query, &filter_tag(&2, &1))
 
   def get_artifact(%Scope{} = scope, id) do
     with :ok <- Policy.authorize(scope, :read),
@@ -634,6 +671,56 @@ defmodule Sideboard.Library do
     end
   end
 
+  ## Share links
+
+  @doc """
+  Turns the artifact's public link on, minting a token the first time, or
+  a new one (so old links stop working) with `regenerate: true`. Needs
+  `:write`.
+  """
+  def share_artifact(%Scope{} = scope, artifact_id, opts \\ []) do
+    with :ok <- Policy.authorize(scope, :write),
+         {:ok, artifact} <- fetch(scope, Artifact, artifact_id) do
+      token =
+        if artifact.share_token && !opts[:regenerate],
+          do: artifact.share_token,
+          else: Base.url_encode64(:crypto.strong_rand_bytes(24), padding: false)
+
+      artifact
+      |> Ecto.Changeset.change(visibility: :public_link, share_token: token)
+      |> Repo.update()
+      |> broadcast_share()
+    end
+  end
+
+  @doc """
+  Turns the public link off and forgets its token, so sharing again makes a
+  new link and the old one never comes back.
+  """
+  def unshare_artifact(%Scope{} = scope, artifact_id) do
+    with :ok <- Policy.authorize(scope, :write),
+         {:ok, artifact} <- fetch(scope, Artifact, artifact_id) do
+      artifact
+      |> Ecto.Changeset.change(visibility: :org, share_token: nil)
+      |> Repo.update()
+      |> broadcast_share()
+    end
+  end
+
+  @doc """
+  The artifact behind a public link, or `{:error, :not_found}` if the link
+  is unknown or turned off. The one artifact lookup without a `%Scope{}`:
+  the token is the capability.
+  """
+  def get_shared_artifact(token) when is_binary(token) and byte_size(token) in 16..64 do
+    case Repo.get_by(Artifact, share_token: token, visibility: :public_link) do
+      nil -> {:error, :not_found}
+      artifact -> {:ok, artifact}
+    end
+  end
+
+  def get_shared_artifact(_token), do: {:error, :not_found}
+
   ## Drafts
 
   @doc """
@@ -704,6 +791,18 @@ defmodule Sideboard.Library do
   end
 
   defp broadcast_version(result), do: result
+
+  defp broadcast_share({:ok, %Artifact{} = artifact} = result) do
+    Phoenix.PubSub.broadcast(
+      Sideboard.PubSub,
+      artifact_topic(artifact.id),
+      {:share_changed, %{artifact_id: artifact.id}}
+    )
+
+    result
+  end
+
+  defp broadcast_share(result), do: result
 
   ## Helpers
 
