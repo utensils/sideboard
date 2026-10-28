@@ -6,7 +6,8 @@ defmodule Sideboard.Accounts do
   import Ecto.Query, warn: false
   alias Sideboard.Repo
 
-  alias Sideboard.Accounts.{User, UserToken, UserNotifier}
+  alias Sideboard.Accounts.{User, UserIdentity, UserNotifier, UserToken}
+  alias Sideboard.Orgs
 
   ## Database getters
 
@@ -75,9 +76,108 @@ defmodule Sideboard.Accounts do
 
   """
   def register_user(attrs) do
-    %User{}
-    |> User.email_changeset(attrs)
-    |> Repo.insert()
+    Ecto.Multi.new()
+    |> Ecto.Multi.insert(:user, User.email_changeset(%User{}, attrs))
+    |> Orgs.personal_org_multi()
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{user: user}} -> {:ok, user}
+      {:error, :user, changeset, _} -> {:error, changeset}
+    end
+  end
+
+  @doc """
+  Remembers the organization the user last opened, so `/` can send them back.
+  """
+  def remember_last_org(%User{last_org_id: org_id} = user, org_id), do: user
+
+  def remember_last_org(%User{} = user, org_id) do
+    Repo.update_all(from(u in User, where: u.id == ^user.id), set: [last_org_id: org_id])
+    %{user | last_org_id: org_id}
+  end
+
+  def change_user_profile(%User{} = user, attrs \\ %{}), do: User.profile_changeset(user, attrs)
+
+  def update_user_profile(%User{} = user, attrs) do
+    user |> User.profile_changeset(attrs) |> Repo.update()
+  end
+
+  ## Third-party identities
+
+  @doc """
+  Finds or creates the user for a verified third-party login.
+
+  `external` is a map with `:provider`, `:uid`, `:email`, `:email_verified`,
+  `:name` and `:avatar_url`. Resolution order:
+
+    1. An identity with the same provider and uid logs in its user.
+    2. Otherwise a *verified* email links the identity to the user with that
+       email. If that user never confirmed their email, their password and
+       sessions are wiped first, so someone who pre-registered the address
+       cannot keep access to the real owner's account.
+    3. Otherwise a new confirmed user is created with a personal workspace.
+
+  Unverified emails never link or create accounts.
+  """
+  def login_or_register_external(%{provider: provider, uid: uid} = external) do
+    case Repo.get_by(UserIdentity, provider: provider, uid: uid) |> Repo.preload(:user) do
+      %UserIdentity{user: user} -> {:ok, user}
+      nil -> link_or_register_external(external)
+    end
+  end
+
+  defp link_or_register_external(%{email_verified: true, email: email} = external)
+       when is_binary(email) do
+    case get_user_by_email(email) do
+      %User{} = user -> link_external(user, external)
+      nil -> register_external(external)
+    end
+  end
+
+  defp link_or_register_external(_external), do: {:error, :unverified_email}
+
+  defp link_external(user, external) do
+    Ecto.Multi.new()
+    |> Ecto.Multi.run(:user, fn repo, _ -> secure_unconfirmed_user(repo, user) end)
+    |> Ecto.Multi.insert(:identity, fn %{user: user} -> identity_changeset(user, external) end)
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{user: user}} -> {:ok, user}
+      {:error, _step, reason, _} -> {:error, reason}
+    end
+  end
+
+  defp secure_unconfirmed_user(_repo, %User{confirmed_at: %DateTime{}} = user), do: {:ok, user}
+
+  defp secure_unconfirmed_user(repo, user) do
+    repo.delete_all(from(t in UserToken, where: t.user_id == ^user.id))
+
+    user
+    |> Ecto.Changeset.change(hashed_password: nil, confirmed_at: DateTime.utc_now(:second))
+    |> repo.update()
+  end
+
+  defp register_external(external) do
+    Ecto.Multi.new()
+    |> Ecto.Multi.insert(:user, User.external_changeset(%User{}, external))
+    |> Orgs.personal_org_multi()
+    |> Ecto.Multi.insert(:identity, fn %{user: user} -> identity_changeset(user, external) end)
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{user: user}} -> {:ok, user}
+      {:error, _step, reason, _} -> {:error, reason}
+    end
+  end
+
+  defp identity_changeset(user, external) do
+    UserIdentity.changeset(
+      %UserIdentity{user_id: user.id},
+      Map.take(external, [:provider, :uid, :email])
+    )
+  end
+
+  def list_user_identities(%User{id: user_id}) do
+    Repo.all(from i in UserIdentity, where: i.user_id == ^user_id, order_by: i.provider)
   end
 
   ## Settings

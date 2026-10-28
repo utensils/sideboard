@@ -20,9 +20,10 @@ defmodule SideboardWeb.UserSessionControllerTest do
       assert get_session(conn, :user_token)
       assert redirected_to(conn) == ~p"/"
 
-      # Now do a logged in request and assert on the menu
+      # Now do a logged in request: / sends the user to their workspace
       conn = get(conn, ~p"/")
-      response = html_response(conn, 200)
+      assert "/o/" <> _slug = path = redirected_to(conn)
+      response = conn |> recycle() |> get(path) |> html_response(200)
       assert response =~ user.email
       assert response =~ ~p"/users/settings"
       assert response =~ ~p"/users/log-out"
@@ -84,9 +85,10 @@ defmodule SideboardWeb.UserSessionControllerTest do
       assert get_session(conn, :user_token)
       assert redirected_to(conn) == ~p"/"
 
-      # Now do a logged in request and assert on the menu
+      # Now do a logged in request: / sends the user to their workspace
       conn = get(conn, ~p"/")
-      response = html_response(conn, 200)
+      assert "/o/" <> _slug = path = redirected_to(conn)
+      response = conn |> recycle() |> get(path) |> html_response(200)
       assert response =~ user.email
       assert response =~ ~p"/users/settings"
       assert response =~ ~p"/users/log-out"
@@ -108,9 +110,10 @@ defmodule SideboardWeb.UserSessionControllerTest do
 
       assert Accounts.get_user!(user.id).confirmed_at
 
-      # Now do a logged in request and assert on the menu
+      # Now do a logged in request: / sends the user to their workspace
       conn = get(conn, ~p"/")
-      response = html_response(conn, 200)
+      assert "/o/" <> _slug = path = redirected_to(conn)
+      response = conn |> recycle() |> get(path) |> html_response(200)
       assert response =~ user.email
       assert response =~ ~p"/users/settings"
       assert response =~ ~p"/users/log-out"

@@ -1,4 +1,7 @@
 defmodule SideboardWeb.UserAuth do
+  @moduledoc """
+  Session-based authentication plugs and LiveView `on_mount` hooks.
+  """
   use SideboardWeb, :verified_routes
 
   import Plug.Conn

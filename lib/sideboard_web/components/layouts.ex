@@ -31,44 +31,109 @@ defmodule SideboardWeb.Layouts do
     default: nil,
     doc: "the current [scope](https://phoenix.hexdocs.pm/scopes.html)"
 
+  attr :user_orgs, :list, default: [], doc: "`{org, role}` tuples for the org switcher"
+  attr :wide, :boolean, default: false, doc: "use the full width instead of a reading column"
+
   slot :inner_block, required: true
 
   def app(assigns) do
     ~H"""
-    <header class="navbar px-4 sm:px-6 lg:px-8">
-      <div class="flex-1">
-        <a href="/" class="flex-1 flex w-fit items-center gap-2">
-          <img src={~p"/images/logo.svg"} width="36" />
-          <span class="text-sm font-semibold">v{Application.spec(:phoenix, :vsn)}</span>
-        </a>
+    <header class="navbar bg-base-100 border-b border-base-300 px-4 sm:px-6 gap-2">
+      <div class="flex-1 flex items-center gap-3 min-w-0">
+        <.link navigate={~p"/"} class="flex items-center gap-2 font-semibold tracking-tight shrink-0">
+          <span class="inline-grid place-items-center size-7 rounded-lg bg-primary text-primary-content">
+            <.icon name="hero-rectangle-stack-micro" class="size-4" />
+          </span>
+          <span class="hidden sm:inline">Sideboard</span>
+        </.link>
+        <.org_switcher
+          :if={@current_scope && @current_scope.org}
+          scope={@current_scope}
+          orgs={@user_orgs}
+        />
       </div>
-      <div class="flex-none">
-        <ul class="flex px-1 space-x-4 items-center">
-          <li>
-            <a href="https://phoenixframework.org/" class="btn btn-ghost">Website</a>
-          </li>
-          <li>
-            <a href="https://github.com/phoenixframework/phoenix" class="btn btn-ghost">GitHub</a>
-          </li>
-          <li>
-            <.theme_toggle />
-          </li>
-          <li>
-            <a href="https://phoenix.hexdocs.pm/overview.html" class="btn btn-primary">
-              Get Started <span aria-hidden="true">&rarr;</span>
-            </a>
-          </li>
-        </ul>
+      <div class="flex-none flex items-center gap-2">
+        <.theme_toggle />
+        <.user_menu :if={@current_scope && @current_scope.user} scope={@current_scope} />
+        <%= if !(@current_scope && @current_scope.user) do %>
+          <.link navigate={~p"/users/log-in"} class="btn btn-ghost btn-sm">Log in</.link>
+          <.link navigate={~p"/users/register"} class="btn btn-primary btn-sm">Sign up</.link>
+        <% end %>
       </div>
     </header>
 
-    <main class="px-4 py-20 sm:px-6 lg:px-8">
-      <div class="mx-auto max-w-2xl space-y-4">
+    <main class={["px-4 sm:px-6 lg:px-8", if(@wide, do: "py-6", else: "py-12")]}>
+      <div class={["mx-auto space-y-4", if(@wide, do: "max-w-7xl", else: "max-w-2xl")]}>
         {render_slot(@inner_block)}
       </div>
     </main>
 
     <.flash_group flash={@flash} />
+    """
+  end
+
+  attr :scope, :map, required: true
+  attr :orgs, :list, required: true
+
+  defp org_switcher(assigns) do
+    ~H"""
+    <div class="dropdown">
+      <div tabindex="0" role="button" class="btn btn-ghost btn-sm gap-1 max-w-56" id="org-switcher">
+        <span class="truncate">{@scope.org.name}</span>
+        <.icon name="hero-chevron-up-down-micro" class="size-4 opacity-60" />
+      </div>
+      <ul
+        tabindex="0"
+        class="dropdown-content menu bg-base-100 rounded-box z-20 mt-2 w-64 p-2 shadow-lg border border-base-300"
+      >
+        <li class="menu-title">Workspaces</li>
+        <li :for={{org, role} <- @orgs}>
+          <.link navigate={~p"/o/#{org.slug}"} class={org.id == @scope.org.id && "menu-active"}>
+            <span class="truncate flex-1">{org.name}</span>
+            <span class="badge badge-ghost badge-sm">{role}</span>
+          </.link>
+        </li>
+        <li class="border-t border-base-300 mt-1 pt-1">
+          <.link navigate={~p"/orgs/new"}><.icon name="hero-plus-micro" class="size-4" />
+          New workspace</.link>
+        </li>
+        <li :if={Sideboard.Policy.can?(@scope, :manage_members)}>
+          <.link navigate={~p"/o/#{@scope.org.slug}/settings"}>
+            <.icon name="hero-cog-6-tooth-micro" class="size-4" /> Workspace settings
+          </.link>
+        </li>
+      </ul>
+    </div>
+    """
+  end
+
+  attr :scope, :map, required: true
+
+  defp user_menu(assigns) do
+    ~H"""
+    <div class="dropdown dropdown-end">
+      <div
+        tabindex="0"
+        role="button"
+        class="btn btn-ghost btn-circle avatar avatar-placeholder"
+        id="user-menu"
+      >
+        <div class="bg-neutral text-neutral-content w-8 rounded-full">
+          <img :if={@scope.user.avatar_url} src={@scope.user.avatar_url} alt="" />
+          <span :if={!@scope.user.avatar_url} class="text-xs uppercase">{String.first(
+            @scope.user.email
+          )}</span>
+        </div>
+      </div>
+      <ul
+        tabindex="0"
+        class="dropdown-content menu bg-base-100 rounded-box z-20 mt-2 w-56 p-2 shadow-lg border border-base-300"
+      >
+        <li class="menu-title truncate">{@scope.user.email}</li>
+        <li><.link navigate={~p"/users/settings"}>Account settings</.link></li>
+        <li><.link href={~p"/users/log-out"} method="delete">Log out</.link></li>
+      </ul>
+    </div>
     """
   end
 
