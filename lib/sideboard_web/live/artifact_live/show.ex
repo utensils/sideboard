@@ -1,7 +1,7 @@
 defmodule SideboardWeb.ArtifactLive.Show do
   @moduledoc """
   One artifact: the live frame, editing (text and code modes), history with
-  diffs and restore.
+  diffs and restore, anchored comments, and who else is here.
 
   Editing starts from a `base_version` and saves through
   `Library.create_version/4` like any other write, so if someone (or an
@@ -11,9 +11,10 @@ defmodule SideboardWeb.ArtifactLive.Show do
   use SideboardWeb, :live_view
 
   import SideboardWeb.ArtifactComponents
+  import SideboardWeb.CommentComponents
 
-  alias Sideboard.{Library, Policy}
-  alias SideboardWeb.UserContent
+  alias Sideboard.{Discussions, Library, Orgs, Policy}
+  alias SideboardWeb.{Presence, UserContent}
 
   @impl true
   def render(assigns) do
@@ -42,7 +43,18 @@ defmodule SideboardWeb.ArtifactLive.Show do
         </:subtitle>
         <:actions>
           <div class="flex flex-wrap items-center gap-2">
+            <.presence_list present={@present} />
             <%= if @mode == :view do %>
+              <button
+                :if={@anchor && @panel != :comments && @can_comment}
+                id="comment-selection"
+                class="btn btn-sm btn-warning"
+                phx-click="toggle_panel"
+                phx-value-panel="comments"
+              >
+                <.icon name="hero-chat-bubble-bottom-center-text-micro" class="size-4" />
+                Comment on selection
+              </button>
               <div :if={@can_write} class="join">
                 <button
                   id="edit-text"
@@ -61,6 +73,17 @@ defmodule SideboardWeb.ArtifactLive.Show do
                   <.icon name="hero-code-bracket-micro" class="size-4" /> Edit code
                 </button>
               </div>
+              <button
+                id="toggle-comments"
+                class={["btn btn-sm", @panel == :comments && "btn-active"]}
+                phx-click="toggle_panel"
+                phx-value-panel="comments"
+              >
+                <.icon name="hero-chat-bubble-left-right-micro" class="size-4" /> Comments
+                <span :if={@open_count > 0} id="open-count" class="badge badge-sm badge-warning">
+                  {@open_count}
+                </span>
+              </button>
               <button
                 id="toggle-history"
                 class={["btn btn-sm", @panel == :history && "btn-active"]}
@@ -186,6 +209,19 @@ defmodule SideboardWeb.ArtifactLive.Show do
           />
         </div>
 
+        <.comments_panel
+          :if={@panel == :comments and @mode == :view}
+          threads={@threads}
+          status={@comment_status}
+          anchor={@anchor}
+          found={@found}
+          active={@active_comment}
+          can_comment={@can_comment}
+          form={@comment_form}
+          reply_to={@reply_to}
+          reply_form={@reply_form}
+        />
+
         <aside
           :if={@panel == :history and @mode == :view}
           id="history-panel"
@@ -297,20 +333,39 @@ defmodule SideboardWeb.ArtifactLive.Show do
 
     case Library.get_artifact_by_slug(scope, slug) do
       {:ok, artifact} ->
-        if connected?(socket), do: Library.subscribe_artifact(scope, artifact.id)
+        if connected?(socket) do
+          Library.subscribe_artifact(scope, artifact.id)
+          Phoenix.PubSub.subscribe(Sideboard.PubSub, Presence.topic(artifact.id))
+
+          Presence.track(self(), Presence.topic(artifact.id), "user:#{scope.user.id}", %{
+            name: Orgs.display_name(scope.user),
+            kind: :user,
+            action: :viewing
+          })
+        end
 
         {:ok,
          socket
          |> assign(
            org_slug: scope.org.slug,
            can_write: Policy.can?(scope, :write),
+           can_comment: Policy.can?(scope, :comment),
            panel: nil,
            versions: [],
            viewing: nil,
-           diff: nil
+           diff: nil,
+           present: Presence.list_present(artifact.id),
+           threads: [],
+           comment_status: :open,
+           anchor: nil,
+           found: nil,
+           active_comment: nil,
+           reply_to: nil
          )
+         |> reset_comment_forms()
          |> reset_editing()
-         |> assign_artifact(artifact)}
+         |> assign_artifact(artifact)
+         |> count_open()}
 
       {:error, _} ->
         {:ok,
@@ -414,12 +469,16 @@ defmodule SideboardWeb.ArtifactLive.Show do
 
   ## History
 
-  def handle_event("toggle_panel", %{"panel" => "history"}, socket) do
-    if socket.assigns.panel == :history do
-      {:noreply, assign(socket, panel: nil) |> view_version(nil)}
-    else
-      {:noreply, assign(socket, panel: :history) |> load_versions()}
-    end
+  def handle_event("toggle_panel", %{"panel" => panel}, socket)
+      when panel in ["history", "comments"] do
+    panel = String.to_existing_atom(panel)
+
+    socket =
+      socket
+      |> close_panel()
+      |> then(&if(socket.assigns.panel == panel, do: &1, else: open_panel(&1, panel)))
+
+    {:noreply, socket}
   end
 
   def handle_event("view_version", %{"number" => number}, socket),
@@ -454,7 +513,114 @@ defmodule SideboardWeb.ArtifactLive.Show do
     end
   end
 
+  ## Comments
+
+  def handle_event("comment_status", %{"status" => status}, socket)
+      when status in ["open", "resolved"] do
+    {:noreply,
+     socket |> assign(comment_status: String.to_existing_atom(status)) |> load_threads()}
+  end
+
+  # Selections come from the view frame, where the artifact's own scripts
+  # could post too; an anchor is only ever a suggestion the person sees
+  # before commenting.
+  def handle_event("selection", %{"anchor" => %{"quote" => quote} = anchor}, socket)
+      when is_binary(quote) and quote != "" do
+    if socket.assigns.mode == :view and is_nil(socket.assigns.viewing) do
+      {:noreply,
+       assign(socket,
+         anchor: %{
+           quote: String.slice(quote, 0, 500),
+           selector: anchor["selector"] |> to_string() |> String.slice(0, 255)
+         }
+       )}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("selection", _params, socket), do: {:noreply, socket}
+
+  def handle_event("clear_anchor", _params, socket), do: {:noreply, assign(socket, anchor: nil)}
+
+  def handle_event("add_comment", %{"comment" => %{"body" => body}}, socket) do
+    %{current_scope: scope, artifact: artifact, anchor: anchor} = socket.assigns
+
+    attrs = %{
+      body: body,
+      anchor_quote: anchor && anchor.quote,
+      anchor_selector: anchor && anchor.selector
+    }
+
+    case Discussions.add_comment(scope, artifact.id, attrs) do
+      {:ok, comment} ->
+        {:noreply,
+         socket
+         |> assign(anchor: nil, comment_status: :open, active_comment: comment.id)
+         |> reset_comment_forms()
+         |> load_threads()}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:noreply, assign(socket, comment_form: to_form(changeset, as: :comment))}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "You can't comment here.")}
+    end
+  end
+
+  def handle_event("reply_to", %{"id" => id}, socket),
+    do: {:noreply, socket |> reset_comment_forms() |> assign(reply_to: parse_int(id))}
+
+  def handle_event("reply_to", _params, socket),
+    do: {:noreply, socket |> reset_comment_forms() |> assign(reply_to: nil)}
+
+  def handle_event("reply", %{"reply" => %{"body" => body}}, socket) do
+    case Discussions.reply_to_comment(socket.assigns.current_scope, socket.assigns.reply_to, %{
+           body: body
+         }) do
+      {:ok, _reply} ->
+        {:noreply, socket |> reset_comment_forms() |> assign(reply_to: nil) |> load_threads()}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:noreply, assign(socket, reply_form: to_form(changeset, as: :reply))}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "You can't reply here.")}
+    end
+  end
+
+  def handle_event(event, %{"id" => id}, socket)
+      when event in ["resolve_comment", "reopen_comment"] do
+    scope = socket.assigns.current_scope
+
+    result =
+      if event == "resolve_comment",
+        do: Discussions.resolve_comment(scope, id),
+        else: Discussions.reopen_comment(scope, id)
+
+    case result do
+      {:ok, _comment} -> {:noreply, load_threads(socket)}
+      {:error, _} -> {:noreply, put_flash(socket, :error, "You can't change that comment.")}
+    end
+  end
+
+  def handle_event("focus_comment", %{"id" => id}, socket),
+    do: {:noreply, socket |> assign(active_comment: parse_int(id)) |> push_highlights()}
+
+  def handle_event("anchors_found", %{"found" => found}, socket) when is_list(found) do
+    ids = for id <- found, n = parse_int(id), n > 0, into: MapSet.new(), do: n
+    {:noreply, assign(socket, found: ids)}
+  end
+
   @impl true
+  def handle_info({:comment, %{artifact_id: id}}, %{assigns: %{artifact: %{id: id}}} = socket) do
+    {:noreply, socket |> count_open() |> load_threads()}
+  end
+
+  def handle_info(%Phoenix.Socket.Broadcast{event: "presence_diff"}, socket) do
+    {:noreply, assign(socket, present: Presence.list_present(socket.assigns.artifact.id))}
+  end
+
   def handle_info({:artifact_version, %{artifact_id: id, number: number}}, socket) do
     case Library.get_artifact(socket.assigns.current_scope, id) do
       {:ok, artifact} -> {:noreply, new_version(socket, artifact, number)}
@@ -484,11 +650,80 @@ defmodule SideboardWeb.ArtifactLive.Show do
 
   ## Helpers
 
+  defp open_panel(socket, :history), do: socket |> assign(panel: :history) |> load_versions()
+
+  defp open_panel(socket, :comments),
+    do: socket |> assign(panel: :comments, found: nil) |> load_threads()
+
+  defp close_panel(%{assigns: %{panel: :history}} = socket),
+    do: socket |> assign(panel: nil) |> view_version(nil)
+
+  defp close_panel(%{assigns: %{panel: :comments}} = socket) do
+    socket
+    |> assign(panel: nil, active_comment: nil)
+    |> push_event("frame:highlight", %{anchors: [], active: nil})
+  end
+
+  defp close_panel(socket), do: socket
+
+  defp load_threads(%{assigns: %{panel: :comments}} = socket) do
+    %{current_scope: scope, artifact: artifact, comment_status: status} = socket.assigns
+
+    socket
+    |> assign(threads: Discussions.list_comments(scope, artifact.id, status: status))
+    |> push_highlights()
+  end
+
+  defp load_threads(socket), do: socket
+
+  # Open threads' anchors are highlighted in the frame; the bridge reports
+  # which ones it could still find.
+  defp push_highlights(socket) do
+    anchors =
+      for c <- socket.assigns.threads, c.status == :open, c.anchor_quote do
+        %{id: c.id, selector: c.anchor_selector, quote: c.anchor_quote}
+      end
+
+    push_event(socket, "frame:highlight", %{
+      anchors: anchors,
+      active: socket.assigns.active_comment
+    })
+  end
+
+  defp count_open(socket) do
+    %{current_scope: scope, artifact: artifact} = socket.assigns
+
+    assign(socket,
+      open_count: length(Discussions.list_comments(scope, artifact.id, status: :open))
+    )
+  end
+
+  defp reset_comment_forms(socket) do
+    assign(socket,
+      comment_form: to_form(%{"body" => ""}, as: :comment),
+      reply_form: to_form(%{"body" => ""}, as: :reply)
+    )
+  end
+
+  defp track_action(socket, action) do
+    if connected?(socket) do
+      %{current_scope: scope, artifact: artifact} = socket.assigns
+
+      Presence.update(self(), Presence.topic(artifact.id), "user:#{scope.user.id}", fn meta ->
+        %{meta | action: action}
+      end)
+    end
+
+    socket
+  end
+
   defp start_editing(socket, :text) do
     %{artifact: artifact} = socket.assigns
     secret = UserContent.edit_secret()
 
     socket
+    |> close_panel()
+    |> track_action(:editing)
     |> reset_editing()
     |> assign(
       mode: :text,
@@ -504,6 +739,8 @@ defmodule SideboardWeb.ArtifactLive.Show do
     %{artifact: artifact} = socket.assigns
 
     socket
+    |> close_panel()
+    |> track_action(:editing)
     |> reset_editing()
     |> assign(
       mode: :code,
@@ -577,6 +814,10 @@ defmodule SideboardWeb.ArtifactLive.Show do
 
   defp normalize_space(doctype),
     do: doctype |> String.downcase() |> String.split() |> Enum.join(" ")
+
+  defp reset_editing(%{assigns: %{mode: mode}} = socket) when mode != :view do
+    socket |> track_action(:viewing) |> assign(mode: :view) |> reset_editing()
+  end
 
   defp reset_editing(socket) do
     assign(socket,
