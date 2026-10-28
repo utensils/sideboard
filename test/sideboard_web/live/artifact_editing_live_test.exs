@@ -62,6 +62,23 @@ defmodule SideboardWeb.ArtifactEditingLiveTest do
       assert {_, _, _, :view} = frame_token(lv)
     end
 
+    test "keeps the author's doctype spelling", %{conn: conn} = ctx do
+      artifact = artifact_fixture(ctx.scope, html: "<!doctype html>\n<p>One</p>")
+      lv = open(conn, ctx.scope, artifact)
+      lv |> element("#edit-text") |> render_click()
+      lv |> element("#artifact-frame") |> render_hook("text_dirty", %{})
+      lv |> element("#save-edit") |> render_click()
+
+      lv
+      |> element("#artifact-frame")
+      |> render_hook("text_html", %{html: "<!DOCTYPE html>\n<p>Two</p>"})
+
+      lv |> form("#review-form") |> render_submit()
+
+      assert {:ok, %{html: "<!doctype html>\n<p>Two</p>"}} =
+               Library.get_version(ctx.scope, artifact.id)
+    end
+
     test "viewers can't edit", %{conn: conn} = ctx do
       viewer = member_scope_fixture(ctx.scope.org, :viewer)
       lv = conn |> log_in_user(viewer.user) |> open(ctx.scope, ctx.artifact)
