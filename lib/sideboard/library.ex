@@ -15,7 +15,7 @@ defmodule Sideboard.Library do
   import Ecto.Query, warn: false
 
   alias Sideboard.Accounts.Scope
-  alias Sideboard.Library.{Artifact, Diff, Folder, HTML, Tag, Version}
+  alias Sideboard.Library.{Artifact, Diff, Draft, Folder, HTML, Tag, Version}
   alias Sideboard.Orgs.Organization
   alias Sideboard.{Policy, Repo}
 
@@ -622,6 +622,62 @@ defmodule Sideboard.Library do
          {:ok, to} <- get_version(scope, artifact_id, to_number) do
       {:ok, Diff.summary(from.html, to.html)}
     end
+  end
+
+  @doc """
+  The line diff between two versions, as `Sideboard.Library.Diff.hunks/3`.
+  """
+  def diff_versions(%Scope{} = scope, artifact_id, from_number, to_number) do
+    with {:ok, from} <- get_version(scope, artifact_id, from_number),
+         {:ok, to} <- get_version(scope, artifact_id, to_number) do
+      {:ok, Diff.hunks(from.html, to.html)}
+    end
+  end
+
+  ## Drafts
+
+  @doc """
+  Saves the caller's unsaved HTML for an artifact so the usercontent origin
+  can serve it as a preview. Overwrites their previous draft. Needs `:write`
+  and a person (agents don't preview).
+  """
+  def put_draft(%Scope{user: %{id: user_id}} = scope, artifact_id, html) when is_binary(html) do
+    with :ok <- Policy.authorize(scope, :write),
+         {:ok, artifact} <- fetch(scope, Artifact, artifact_id) do
+      %Draft{org_id: artifact.org_id, artifact_id: artifact.id, user_id: user_id}
+      |> Draft.changeset(%{html: html})
+      |> Repo.insert(
+        on_conflict: {:replace, [:html, :updated_at]},
+        conflict_target: [:artifact_id, :user_id],
+        returning: true
+      )
+    end
+  end
+
+  def delete_draft(%Scope{user: %{id: user_id}} = scope, artifact_id) do
+    with {:ok, id} <- cast_id(artifact_id) do
+      Repo.delete_all(
+        from d in Draft,
+          where:
+            d.artifact_id == ^id and d.user_id == ^user_id and d.org_id == ^Scope.org_id(scope)
+      )
+
+      :ok
+    end
+  end
+
+  @doc """
+  Fetches a draft for the usercontent origin, like
+  `get_version_by_capability/3`. Returns the draft with its org.
+  """
+  def get_draft_by_capability(org_id, artifact_id, draft_id) do
+    from(d in Draft,
+      join: o in Organization,
+      on: o.id == d.org_id,
+      where: d.id == ^draft_id and d.artifact_id == ^artifact_id and d.org_id == ^org_id,
+      select: {d, o}
+    )
+    |> Repo.one()
   end
 
   ## PubSub
