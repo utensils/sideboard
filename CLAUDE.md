@@ -1,0 +1,78 @@
+# Sideboard — conventions and decisions
+
+Sideboard is a multi-tenant Phoenix app where AI agents publish self-contained
+HTML artifacts over MCP, and people and agents view, comment on and edit them
+together. The phased plan lives in the PR history; this file records the rules
+we have settled on. Phoenix/Elixir coding guidelines from the generator are in
+`AGENTS.md` and apply here too, except where this file says otherwise.
+
+## Workflow
+
+- Tool versions are pinned in `mise.toml`; run `mise install` first. CI reads the
+  same file via `jdx/mise-action`, so never pin versions anywhere else.
+- Before finishing any change run `mix precommit` (compile with warnings as
+  errors, unused-deps check, format, `credo --strict`, tests).
+- **Commit messages follow Conventional Commits** (`feat:`, `fix:`, `chore:`,
+  `docs:`, `test:`, `refactor:`, `ci:`; `!` or `BREAKING CHANGE:` for breaking
+  changes). release-please derives versions and `CHANGELOG.md` from them, and
+  bumps `mix.exs` (release type `elixir`).
+- release-please PRs opened with the default `GITHUB_TOKEN` do not trigger CI.
+  If we want CI on release PRs, switch the workflow to a PAT or GitHub App token.
+
+## Credo
+
+- `.credo.exs` runs in strict mode. Fix findings rather than disabling checks.
+- Exceptions: none so far. Add any here with the reason.
+
+## Tenancy and authorization
+
+- The organization is the tenant. Every tenant table has an `org_id`, and every
+  context function takes a `%Sideboard.Accounts.Scope{}` first and filters by
+  `scope.org.id`. Never fetch tenant data by id alone.
+- Look records up with the org in the query (`Repo.get_by(X, id: id, org_id: ...)`)
+  and return `{:error, :not_found}` for other orgs' ids, so their existence is
+  not leaked.
+- `Sideboard.Policy.authorize(scope, action)` is the only place permissions are
+  decided. Actions: `:read`, `:comment`, `:write`, `:manage_members`,
+  `:manage_org`, `:delete_org`. Humans are gated by role; agents by role ∩
+  granted OAuth scopes (`artifacts:read`, `artifacts:write`, `comments:write`).
+- Roles: viewers can read and comment; editors also write artifacts; admins also
+  manage members and settings; owners also manage owners and delete the org.
+  Only owners can grant or remove the owner role, and an org keeps ≥ 1 owner.
+- Every context gets cross-org tests using `Sideboard.Tenancy.assert_cross_org_denied/1`
+  (see `test/support/tenancy.ex`) and the fixtures in `Sideboard.OrgsFixtures`.
+
+## Accounts
+
+- `mix phx.gen.auth` (magic link + optional password) plus Ueberauth GitHub and
+  Google. Signup, by any route, creates a personal workspace with the user as owner.
+- Third-party logins link to an existing user only by a **verified** email. For
+  GitHub we read `/user/emails` and trust only the verified primary address.
+  Linking to an unconfirmed account wipes its password and sessions, to stop
+  pre-registration account takeover.
+- Org selection lives in the URL (`/o/:org_slug/...`), resolved by
+  `SideboardWeb.OrgHooks`. `users.last_org_id` remembers where `/` sends you.
+
+## Architecture decisions
+
+- OAuth authorization server for MCP: hand-rolled (not Boruta), built to MCP
+  spec 2026-07-28: CIMD first, DCR as a deprecated fallback, PKCE S256 only,
+  RFC 8707 audience-bound opaque tokens, RFC 9207 `iss`.
+- MCP server: `anubis_mcp` (LGPL-3.0, used unmodified as a dependency) behind
+  our own Origin and bearer-auth plugs; `conn.assigns.current_scope` flows into
+  tool handlers through `frame.assigns`.
+- Artifact HTML is stored in Postgres (`artifact_versions.html`). No Tigris
+  until something needs object storage.
+- Versions are immutable. Every write takes `base_version` and is a
+  compare-and-swap inside a transaction (`SELECT … FOR UPDATE`); mismatches
+  return a conflict, never a silent overwrite. Same rule for people and agents.
+- Artifacts are served from a separate origin (`usercontent.localhost` in dev)
+  inside a sandboxed iframe without `allow-same-origin`, using short-lived
+  signed tokens rather than cookies.
+
+## UI
+
+- daisyUI components and themes are used throughout (this overrides the
+  generator's `AGENTS.md` advice to avoid daisyUI). Light and dark themes.
+- Always escape user and agent supplied text in the app UI (HEEx does this; never
+  use `raw/1` on titles, descriptions or comments).
