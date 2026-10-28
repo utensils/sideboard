@@ -21,9 +21,12 @@ defmodule SideboardMCP.Tools.AddComment do
     field :anchor_quote, :string, description: "Short exact quote of the text it refers to"
   end
 
+  @doc "The `Sideboard.Policy` action this tool needs."
+  def required_action, do: :comment
+
   @impl true
   def execute(params, frame) do
-    Reply.authorized(frame, :comment, fn scope ->
+    Reply.authorized(frame, required_action(), fn scope ->
       case Discussions.add_comment(scope, params.artifact_id, params) do
         {:ok, comment} -> Reply.ok(frame, %{comment: Present.comment(comment)})
         {:error, reason} -> Reply.error(frame, reason, "artifact")

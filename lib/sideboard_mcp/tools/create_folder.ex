@@ -18,9 +18,12 @@ defmodule SideboardMCP.Tools.CreateFolder do
       description: "Id of the folder to create it in; omit for top level"
   end
 
+  @doc "The `Sideboard.Policy` action this tool needs."
+  def required_action, do: :write
+
   @impl true
   def execute(params, frame) do
-    Reply.authorized(frame, :write, fn scope ->
+    Reply.authorized(frame, required_action(), fn scope ->
       case Library.create_folder(scope, params) do
         {:ok, folder} -> Reply.ok(frame, %{folder: Present.folder(folder)})
         {:error, reason} -> Reply.error(frame, reason, "folder")

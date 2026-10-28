@@ -21,9 +21,12 @@ defmodule SideboardMCP.Tools.GetArtifact do
     field :version, :integer, description: "An older version number to read; omit for the current"
   end
 
+  @doc "The `Sideboard.Policy` action this tool needs."
+  def required_action, do: :read
+
   @impl true
   def execute(params, frame) do
-    Reply.authorized(frame, :read, fn scope ->
+    Reply.authorized(frame, required_action(), fn scope ->
       with {:ok, artifact} <- fetch(scope, params),
            {:ok, version} <- Library.get_version(scope, artifact.id, params[:version] || :current) do
         open = scope |> Discussions.list_comments(artifact.id, status: :open) |> length()

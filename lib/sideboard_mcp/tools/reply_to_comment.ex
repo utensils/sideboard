@@ -17,9 +17,12 @@ defmodule SideboardMCP.Tools.ReplyToComment do
     field :body, :string, required: true, description: "The reply, plain text"
   end
 
+  @doc "The `Sideboard.Policy` action this tool needs."
+  def required_action, do: :comment
+
   @impl true
   def execute(params, frame) do
-    Reply.authorized(frame, :comment, fn scope ->
+    Reply.authorized(frame, required_action(), fn scope ->
       case Discussions.reply_to_comment(scope, params.comment_id, %{body: params.body}) do
         {:ok, reply} -> Reply.ok(frame, %{reply: Present.comment(reply)})
         {:error, reason} -> Reply.error(frame, reason, "comment")

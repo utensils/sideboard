@@ -28,6 +28,7 @@ defmodule SideboardWeb.Router do
   pipeline :mcp do
     plug SideboardWeb.Plugs.McpOriginCheck
     plug SideboardWeb.Plugs.McpBearerAuth
+    plug SideboardWeb.Plugs.McpScopeCheck
   end
 
   scope "/mcp" do

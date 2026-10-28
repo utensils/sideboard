@@ -15,6 +15,9 @@ defmodule SideboardMCP.Tools.Whoami do
   schema do
   end
 
+  @doc "Any valid token may call this tool."
+  def required_action, do: nil
+
   @impl true
   def execute(_params, frame) do
     scope = Reply.scope(frame)

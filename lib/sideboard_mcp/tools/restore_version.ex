@@ -22,9 +22,12 @@ defmodule SideboardMCP.Tools.RestoreVersion do
     field :change_summary, :string, description: "Why you are restoring it"
   end
 
+  @doc "The `Sideboard.Policy` action this tool needs."
+  def required_action, do: :write
+
   @impl true
   def execute(params, frame) do
-    Reply.authorized(frame, :write, fn scope ->
+    Reply.authorized(frame, required_action(), fn scope ->
       attrs = if params[:change_summary], do: %{change_summary: params.change_summary}, else: %{}
 
       result =

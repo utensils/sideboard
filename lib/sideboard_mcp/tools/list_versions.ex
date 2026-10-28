@@ -16,9 +16,12 @@ defmodule SideboardMCP.Tools.ListVersions do
     field :limit, :integer, description: "Maximum versions to return (default 20)"
   end
 
+  @doc "The `Sideboard.Policy` action this tool needs."
+  def required_action, do: :read
+
   @impl true
   def execute(params, frame) do
-    Reply.authorized(frame, :read, fn scope ->
+    Reply.authorized(frame, required_action(), fn scope ->
       case Library.get_artifact(scope, params.artifact_id) do
         {:ok, artifact} ->
           versions =
