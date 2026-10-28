@@ -25,6 +25,16 @@ defmodule SideboardWeb.UserLive.Login do
           </.header>
         </div>
 
+        <div class="grid grid-cols-2 gap-2">
+          <.link href={~p"/auth/github"} class="btn btn-outline" id="login-github">
+            <.icon name="hero-code-bracket-micro" class="size-4" /> GitHub
+          </.link>
+          <.link href={~p"/auth/google"} class="btn btn-outline" id="login-google">
+            <.icon name="hero-globe-alt-micro" class="size-4" /> Google
+          </.link>
+        </div>
+        <div class="divider text-xs">or with email</div>
+
         <div :if={local_mail_adapter?()} class="alert alert-info">
           <.icon name="hero-information-circle" class="size-6 shrink-0" />
           <div>

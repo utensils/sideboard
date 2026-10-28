@@ -60,6 +60,41 @@ defmodule SideboardWeb.Router do
   end
 
   scope "/", SideboardWeb do
+    pipe_through [:browser, :require_authenticated_user]
+
+    live_session :authenticated_no_org,
+      on_mount: [{SideboardWeb.UserAuth, :require_authenticated}] do
+      live "/orgs/new", OrgLive.New, :new
+      live "/invitations/:token", InvitationLive.Show, :show
+    end
+
+    live_session :org,
+      on_mount: [
+        {SideboardWeb.UserAuth, :require_authenticated},
+        {SideboardWeb.OrgHooks, :assign_org}
+      ] do
+      live "/o/:org_slug", OrgLive.Home, :index
+    end
+
+    live_session :org_admin,
+      on_mount: [
+        {SideboardWeb.UserAuth, :require_authenticated},
+        {SideboardWeb.OrgHooks, :assign_org},
+        {SideboardWeb.OrgHooks, :require_admin}
+      ] do
+      live "/o/:org_slug/settings", OrgLive.Settings, :general
+      live "/o/:org_slug/settings/members", OrgLive.Settings, :members
+    end
+  end
+
+  scope "/auth", SideboardWeb do
+    pipe_through :browser
+
+    get "/:provider", AuthController, :request
+    get "/:provider/callback", AuthController, :callback
+  end
+
+  scope "/", SideboardWeb do
     pipe_through [:browser]
 
     live_session :current_user,

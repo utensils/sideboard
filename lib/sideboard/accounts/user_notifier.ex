@@ -1,8 +1,11 @@
 defmodule Sideboard.Accounts.UserNotifier do
+  @moduledoc """
+  Delivers account emails (login links, email change confirmations).
+  """
   import Swoosh.Email
 
-  alias Sideboard.Mailer
   alias Sideboard.Accounts.User
+  alias Sideboard.Mailer
 
   # Delivers the email using the application mailer.
   defp deliver(recipient, subject, body) do

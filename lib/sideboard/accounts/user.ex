@@ -4,6 +4,9 @@ defmodule Sideboard.Accounts.User do
 
   schema "users" do
     field :email, :string
+    field :name, :string
+    field :avatar_url, :string
+    field :last_org_id, :id
     field :password, :string, virtual: true, redact: true
     field :hashed_password, :string, redact: true
     field :confirmed_at, :utc_datetime
@@ -27,6 +30,26 @@ defmodule Sideboard.Accounts.User do
     user
     |> cast(attrs, [:email])
     |> validate_email(opts)
+  end
+
+  @doc """
+  A changeset for the user's display name.
+  """
+  def profile_changeset(user, attrs) do
+    user
+    |> cast(attrs, [:name, :avatar_url])
+    |> validate_length(:name, max: 80)
+  end
+
+  @doc """
+  A changeset for a user created from a verified third-party identity.
+  """
+  def external_changeset(user, attrs) do
+    user
+    |> cast(attrs, [:email, :name, :avatar_url])
+    |> validate_email(validate_unique: true)
+    |> validate_length(:name, max: 80)
+    |> put_change(:confirmed_at, DateTime.utc_now(:second))
   end
 
   defp validate_email(changeset, opts) do
