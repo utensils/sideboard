@@ -548,7 +548,9 @@ defmodule SideboardWeb.ArtifactLive.Show do
 
   defp collected(socket, html) do
     %{current_scope: scope, artifact: artifact, base_version: base} = socket.assigns
-    hunks = Library.Diff.hunks(current_html(scope, artifact, base), html)
+    original = current_html(scope, artifact, base)
+    html = keep_doctype(original, html, socket.assigns.mode)
+    hunks = Library.Diff.hunks(original, html)
 
     assign(socket,
       collecting: nil,
@@ -557,6 +559,24 @@ defmodule SideboardWeb.ArtifactLive.Show do
       review_form: to_form(%{"change_summary" => ""}, as: :review)
     )
   end
+
+  # The browser re-spells the doctype it parsed; keep the author's spelling
+  # so a text edit doesn't touch the first line.
+  @doctype ~r/\A\s*<!doctype[^>]*>/i
+  defp keep_doctype(original, html, :text) do
+    with [theirs] <- Regex.run(@doctype, original),
+         [ours] <- Regex.run(@doctype, html),
+         true <- normalize_space(theirs) == normalize_space(ours) do
+      theirs <> String.replace_prefix(html, ours, "")
+    else
+      _ -> html
+    end
+  end
+
+  defp keep_doctype(_original, html, _mode), do: html
+
+  defp normalize_space(doctype),
+    do: doctype |> String.downcase() |> String.split() |> Enum.join(" ")
 
   defp reset_editing(socket) do
     assign(socket,
