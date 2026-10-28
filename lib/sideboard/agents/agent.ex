@@ -13,6 +13,7 @@ defmodule Sideboard.Agents.Agent do
     field :org_id, :id
 
     belongs_to :user, Sideboard.Accounts.User
+    belongs_to :oauth_client, Sideboard.OAuth.Client
 
     timestamps(type: :utc_datetime)
   end

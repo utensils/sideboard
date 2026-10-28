@@ -45,3 +45,9 @@ config :phoenix,
 
 # Stub GitHub's /user/emails API in tests
 config :sideboard, :github_req_options, plug: {Req.Test, SideboardWeb.ExternalIdentity}
+
+# Client metadata documents are served by Req.Test stubs; hostnames resolve to
+# a fixed public address, IP literals are checked for real.
+config :sideboard, Sideboard.OAuth.CIMD,
+  req_options: [plug: {Req.Test, Sideboard.OAuth.CIMD}],
+  resolver: Sideboard.TestResolver
