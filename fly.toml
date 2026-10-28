@@ -1,0 +1,49 @@
+# Fly.io deployment. Before the first deploy:
+#
+#   fly apps create sideboard              # or change `app` below
+#   fly postgres create / fly mpg create   # then attach: sets DATABASE_URL
+#   fly secrets set SECRET_KEY_BASE=$(mix phx.gen.secret)
+#   fly certs add <PHX_HOST>
+#   fly certs add <USERCONTENT_HOST>
+#
+# Both hostnames point at this one app; artifacts are served only on
+# USERCONTENT_HOST. Prefer a separate registrable domain for it (e.g.
+# sideboardusercontent.com) so artifacts aren't even same-site with the app.
+app = "sideboard"
+primary_region = "iad"
+kill_signal = "SIGTERM"
+
+[build]
+
+[deploy]
+  release_command = "/app/bin/migrate"
+
+[env]
+  PHX_HOST = "sideboard.example.com"
+  USERCONTENT_HOST = "sideboardusercontent.example.com"
+  PORT = "8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  [http_service.concurrency]
+    type = "connections"
+    hard_limit = 1000
+    soft_limit = 1000
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "15s"
+    method = "GET"
+    timeout = "5s"
+    path = "/healthz"
+
+[[vm]]
+  memory = "1gb"
+  cpu_kind = "shared"
+  cpus = 1

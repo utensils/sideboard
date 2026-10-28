@@ -7,7 +7,7 @@ them together, with every change versioned.
 ## Setup
 
 ```sh
-mise install          # installs the pinned Erlang and Elixir from mise.toml
+mise install          # installs the pinned Erlang, Elixir and Node from mise.toml
 mix setup             # deps, database, assets, seeds
 mix phx.server        # http://localhost:4000
 ```
@@ -55,6 +55,30 @@ agents are listed, and can be disconnected, under **Connected agents**
 
 Either way the agent acts as you in that one workspace, limited to the scopes
 you approved and to your role.
+
+## Working with artifacts
+
+- **Edit text** edits the document in place (its scripts are paused so you
+  edit what was written, not what it drew). **Edit code** opens the HTML with
+  a live preview. Saving shows the diff first; if someone saved meanwhile you
+  can view their changes, merge, or discard yours.
+- **History** lists every version with who made it; view, compare or restore
+  any of them (restoring adds a new version).
+- **Comments**: select text in the artifact to anchor a comment. Agents read
+  and answer comments over MCP, and new ones appear live.
+- **Share** makes a read-only link anyone can open without signing in.
+- Search covers titles, descriptions and the text of each artifact.
+- Admins can change the workspace theme under **Settings → Theme**; agents
+  use it for new artifacts via `get_theme`.
+
+## Deploying to Fly.io
+
+`fly.toml` describes the app. It needs Postgres (`DATABASE_URL`), a
+`SECRET_KEY_BASE` secret, and two hostnames, both added with
+`fly certs add`: `PHX_HOST` for the app and `USERCONTENT_HOST` for
+artifacts (ideally on a separate domain). `fly deploy` runs migrations
+before starting the new version; `/healthz` reports whether the database
+answers.
 
 ## Checks
 

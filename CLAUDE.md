@@ -96,6 +96,53 @@ we have settled on. Phoenix/Elixir coding guidelines from the generator are in
 - The bridge (`priv/usercontent/bridge.js`) is injected at serve time and never
   stored. The parent trusts messages by `event.source` (the frame's origin is
   the opaque `"null"`), sends only harmless data down with target `"*"`.
+  In view mode the artifact's own scripts share that window and can post
+  anything, so view-mode messages (scroll, selection, anchors found) may only
+  ever be suggestions. Anything that changes data needs edit mode.
+- Token modes: `:view`; `{:edit, secret}` (text editing: CSP `script-src
+  'nonce-…'` so only the bridge runs, and the bridge signs messages with the
+  secret, which is never in a URL the frame can navigate to); `:preview`
+  (a `Library.Draft`, the code editor's unsaved HTML, served like `:view`).
+  Never render draft or artifact HTML into the app page (`srcdoc` included).
+
+## Editing, comments and presence
+
+- `ArtifactLive.Show` edits from a `base_version` and saves through
+  `Library.create_version/4`. A version landing mid-edit sets `@conflict`
+  and never reloads the editor; the person views, merges (CodeMirror merge
+  view) or discards. Text saves keep the author's doctype spelling.
+- Big documents never go through LiveView assigns that render: the code
+  editor fetches its document with a `pushEvent` reply.
+- Comment anchors are a CSS selector plus a quote; the bridge highlights them
+  with the CSS Custom Highlight API (never mutating the artifact DOM) and
+  reports which it still finds.
+- `SideboardWeb.Presence` holds people (tracked by their LiveView) and agents
+  (tracked by `Sideboard.AgentPresence` on each MCP tool call, 2-minute
+  expiry) under `"user:<id>"` / `"agent:<id>"`. Tools touch it on success
+  only: reads `:reading`, writes (via `Reply.write_result/3`) `:editing`,
+  comments `:commenting`.
+
+## Search, sharing and themes
+
+- `artifacts.search_vector` is maintained by a Postgres trigger (title A,
+  description B, current text C; English stems plus `simple` words so
+  stopwords match). Don't compute it in Elixir. Search terms are reduced to
+  letters and digits before reaching `to_tsquery`. `ts_headline` snippets use
+  private-use marker characters and are rendered as text segments, never HTML.
+- Share links (`/s/:token`) are capabilities: `Library.get_shared_artifact/1`
+  is the one artifact lookup by token alone. Unsharing forgets the token, and
+  open share pages re-check it on every change.
+- Theme tokens are a fixed set (the design guide documents it); workspaces
+  store only overrides. Values go into CSS, so `Themes.validate/1` allows hex
+  colors and a narrow character set only. Admins edit them.
+
+## Deployment
+
+- Fly.io: `fly.toml`, release command `/app/bin/migrate`, health check
+  `/healthz` (`SideboardWeb.Plugs.Health`, right after
+  `UserContentDispatch`, excluded from `force_ssl`). `rel/env.sh.eex`
+  clusters machines over Fly's private network so Presence spans them. Both
+  `PHX_HOST` and `USERCONTENT_HOST` need `fly certs add`.
 
 ## MCP
 

@@ -90,6 +90,9 @@ if config_env() == :prod do
 
   config :sideboard, SideboardWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],
+    # The LiveView socket accepts the app origin only, never the usercontent
+    # host (see SideboardWeb.UserContent).
+    check_origin: ["https://#{host}"],
     http: [
       # Enable IPv6 and bind on all interfaces.
       # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.
