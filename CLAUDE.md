@@ -63,14 +63,35 @@ we have settled on. Phoenix/Elixir coding guidelines from the generator are in
 - MCP server: `anubis_mcp` (LGPL-3.0, used unmodified as a dependency) behind
   our own Origin and bearer-auth plugs; `conn.assigns.current_scope` flows into
   tool handlers through `frame.assigns`.
-- Artifact HTML is stored in Postgres (`artifact_versions.html`). No Tigris
-  until something needs object storage.
+- Artifact HTML is stored in Postgres (`artifact_versions.html`, 5 MB cap) with
+  its visible text in `text_content`. No Tigris until something needs object
+  storage.
 - Versions are immutable. Every write takes `base_version` and is a
   compare-and-swap inside a transaction (`SELECT … FOR UPDATE`); mismatches
   return a conflict, never a silent overwrite. Same rule for people and agents.
 - Artifacts are served from a separate origin (`usercontent.localhost` in dev)
   inside a sandboxed iframe without `allow-same-origin`, using short-lived
   signed tokens rather than cookies.
+
+## Artifact serving
+
+- `SideboardWeb.Plugs.UserContentDispatch` is the **first** plug in the
+  Endpoint. Keep it above `Plug.Static`, the live reloader and the request
+  logger: anything below it would add cookies or inject app scripts into
+  artifacts. Build artifact URLs only with `SideboardWeb.UserContent.version_url/2`.
+- Tokens are `Phoenix.Token`s (salt `"usercontent"`, 10 minutes) naming org,
+  artifact, version and mode. `Library.get_version_by_capability/3` is the one
+  lookup without a `%Scope{}`; it still requires all three ids to agree.
+- Phoenix dispatches sockets before any Endpoint plug, so the LiveView socket
+  is kept off the usercontent host by `check_origin` (app host only, in dev
+  too) and by cookies being host-only. Never set a cookie `domain`.
+- The CSP allows inline and `eval` scripts plus the org's CDN allowlist, and
+  closes `connect-src`, `form-action` and image hosts so artifacts can't send
+  data out. It also carries the `sandbox` directive, so opening an artifact URL
+  directly is as isolated as the iframe.
+- The bridge (`priv/usercontent/bridge.js`) is injected at serve time and never
+  stored. The parent trusts messages by `event.source` (the frame's origin is
+  the opaque `"null"`), sends only harmless data down with target `"*"`.
 
 ## UI
 
