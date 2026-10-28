@@ -102,6 +102,11 @@ defmodule SideboardWeb.Layouts do
             <.icon name="hero-key-micro" class="size-4" /> API tokens
           </.link>
         </li>
+        <li>
+          <.link navigate={~p"/o/#{@scope.org.slug}/connections"}>
+            <.icon name="hero-link-micro" class="size-4" /> Connected agents
+          </.link>
+        </li>
         <li :if={Sideboard.Policy.can?(@scope, :manage_members)}>
           <.link navigate={~p"/o/#{@scope.org.slug}/settings"}>
             <.icon name="hero-cog-6-tooth-micro" class="size-4" /> Workspace settings
