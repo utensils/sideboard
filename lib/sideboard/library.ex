@@ -15,7 +15,7 @@ defmodule Sideboard.Library do
   import Ecto.Query, warn: false
 
   alias Sideboard.Accounts.Scope
-  alias Sideboard.Library.{Artifact, Folder, HTML, Tag, Version}
+  alias Sideboard.Library.{Artifact, Diff, Folder, HTML, Tag, Version}
   alias Sideboard.Orgs.Organization
   alias Sideboard.{Policy, Repo}
 
@@ -203,6 +203,90 @@ defmodule Sideboard.Library do
     )
   end
 
+  @doc """
+  Finds artifacts whose title, description or visible text contains every
+  word of `query`, best matches (title hits) first.
+
+  Options: `:folder_id`, `:tags` (artifacts must carry all of them) and
+  `:limit` (default 20, at most 50). Returns `{artifact, snippet}` pairs,
+  where the snippet is the text around the first match.
+  """
+  def search_artifacts(%Scope{} = scope, query, opts \\ []) do
+    if Policy.can?(scope, :read) do
+      words = query |> to_string() |> String.split() |> Enum.take(8)
+      limit = opts |> Keyword.get(:limit, 20) |> min(50) |> max(1)
+
+      from(a in Artifact,
+        join: v in Version,
+        on: v.id == a.current_version_id,
+        where: a.org_id == ^Scope.org_id(scope),
+        order_by: [desc: a.updated_at, desc: a.id],
+        limit: ^limit,
+        preload: [:tags],
+        select: {a, v.text_content}
+      )
+      |> filter_words(words)
+      |> filter_folder(opts[:folder_id])
+      |> filter_tags(opts[:tags] || [])
+      |> rank_title_hits(words)
+      |> Repo.all()
+      |> Enum.map(fn {artifact, text} -> {artifact, snippet(text, words)} end)
+    else
+      []
+    end
+  end
+
+  defp filter_words(query, words) do
+    Enum.reduce(words, query, fn word, query ->
+      pattern = "%" <> escape_like(word) <> "%"
+
+      where(
+        query,
+        [a, v],
+        ilike(a.title, ^pattern) or ilike(a.description, ^pattern) or
+          ilike(v.text_content, ^pattern)
+      )
+    end)
+  end
+
+  defp filter_tags(query, tags), do: Enum.reduce(tags, query, &filter_tag(&2, &1))
+
+  defp rank_title_hits(query, []), do: query
+
+  defp rank_title_hits(query, [word | _]) do
+    pattern = "%" <> escape_like(word) <> "%"
+
+    from([a] in exclude(query, :order_by),
+      order_by: [desc: ilike(a.title, ^pattern), desc: a.updated_at]
+    )
+  end
+
+  defp escape_like(word), do: String.replace(word, ~r/[\\%_]/, "\\\\\\0")
+
+  defp snippet(text, []), do: String.slice(text || "", 0, 160)
+
+  defp snippet(text, [word | _]) do
+    text = text || ""
+
+    case :binary.match(String.downcase(text), String.downcase(word)) do
+      {at, _} ->
+        start = max(at - 60, 0)
+        prefix = if start > 0, do: "…", else: ""
+        prefix <> (text |> binary_part(start, min(200, byte_size(text) - start)) |> trim_utf8())
+
+      :nomatch ->
+        String.slice(text, 0, 160)
+    end
+  end
+
+  # Byte slicing can split a multi-byte character at either end.
+  defp trim_utf8(binary) do
+    case String.chunk(binary, :valid) |> Enum.filter(&String.valid?/1) do
+      [] -> ""
+      chunks -> Enum.join(chunks)
+    end
+  end
+
   def get_artifact(%Scope{} = scope, id) do
     with :ok <- Policy.authorize(scope, :read),
          {:ok, artifact} <- fetch(scope, Artifact, id) do
@@ -249,7 +333,7 @@ defmodule Sideboard.Library do
   end
 
   @doc """
-  Adds a new version on top of `base_version`.
+  Adds a new version on top of `base_version` with the given `html`.
 
   Returns `{:ok, artifact}` with the artifact pointing at the new version, or
   `{:error, {:conflict, details}}` when `base_version` is not the current
@@ -259,17 +343,91 @@ defmodule Sideboard.Library do
   def create_version(%Scope{} = scope, artifact_id, base_version, attrs)
       when is_integer(base_version) do
     attrs = stringify(attrs)
+    write_version(scope, artifact_id, base_version, fn _current -> {:ok, attrs} end)
+  end
 
+  @doc """
+  Applies targeted replacements to the current HTML and saves the result as a
+  new version on top of `base_version`.
+
+  Each edit is `%{old_string: ..., new_string: ...}`. Edits apply in order,
+  and each `old_string` must occur exactly once in the document as it stands
+  after the previous edits. Otherwise nothing is saved and the result is
+  `{:error, {:edit_failed, %{index: i, matches: n}}}` (0-based index).
+  """
+  def edit_artifact(%Scope{} = scope, artifact_id, base_version, edits, attrs \\ %{})
+      when is_integer(base_version) and is_list(edits) do
+    attrs = stringify(attrs)
+
+    write_version(scope, artifact_id, base_version, fn current ->
+      with {:ok, html} <- apply_edits(current.html, edits) do
+        {:ok, Map.put(attrs, "html", html)}
+      end
+    end)
+  end
+
+  @doc """
+  Applies edits to HTML. See `edit_artifact/5`.
+  """
+  def apply_edits(html, edits) do
+    edits
+    |> Enum.with_index()
+    |> Enum.reduce_while({:ok, html}, fn {edit, index}, {:ok, html} ->
+      old = edit_field(edit, :old_string)
+      new = edit_field(edit, :new_string) || ""
+
+      case occurrences(html, old) do
+        1 -> {:cont, {:ok, String.replace(html, old, new)}}
+        n -> {:halt, {:error, {:edit_failed, %{index: index, matches: n}}}}
+      end
+    end)
+  end
+
+  defp edit_field(edit, key), do: Map.get(edit, key, Map.get(edit, Atom.to_string(key)))
+
+  defp occurrences(_html, old) when old in [nil, ""], do: 0
+  defp occurrences(html, old), do: length(:binary.matches(html, old))
+
+  @doc """
+  Makes version `number` current again by copying it into a new version.
+  History is never rewritten.
+  """
+  def restore_version(%Scope{} = scope, artifact_id, number, base_version, attrs \\ %{})
+      when is_integer(number) and is_integer(base_version) do
+    attrs = stringify(attrs)
+
+    write_version(scope, artifact_id, base_version, fn current ->
+      case Repo.get_by(Version, artifact_id: current.artifact_id, number: number) do
+        nil ->
+          {:error, :version_not_found}
+
+        old ->
+          {:ok,
+           attrs
+           |> Map.put_new("change_summary", "Restored version #{number}")
+           |> Map.merge(%{
+             "html" => old.html,
+             "source" => :restore,
+             "restored_from_number" => number
+           })}
+      end
+    end)
+  end
+
+  # Locks the artifact, checks the base, builds the new version's attrs from
+  # the current version with `build`, and inserts it, all in one transaction.
+  defp write_version(scope, artifact_id, base_version, build) do
     with :ok <- Policy.authorize(scope, :write) do
-      Repo.transact(fn -> do_create_version(scope, artifact_id, base_version, attrs) end)
+      Repo.transact(fn -> do_write_version(scope, artifact_id, base_version, build) end)
       |> handle_stale(scope, artifact_id, base_version)
       |> broadcast_version()
     end
   end
 
-  defp do_create_version(scope, artifact_id, base_version, attrs) do
+  defp do_write_version(scope, artifact_id, base_version, build) do
     with {:ok, artifact} <- lock_artifact(scope, artifact_id),
          :ok <- check_base(artifact, base_version),
+         {:ok, attrs} <- build.(Repo.get!(Version, artifact.current_version_id)),
          number = artifact.current_version_number + 1,
          {:ok, version} <- insert_version(scope, artifact, number, attrs) do
       artifact
@@ -454,6 +612,16 @@ defmodule Sideboard.Library do
       select: {v, o}
     )
     |> Repo.one()
+  end
+
+  @doc """
+  A "+N −M lines" summary of what changed between two versions.
+  """
+  def diff_summary(%Scope{} = scope, artifact_id, from_number, to_number) do
+    with {:ok, from} <- get_version(scope, artifact_id, from_number),
+         {:ok, to} <- get_version(scope, artifact_id, to_number) do
+      {:ok, Diff.summary(from.html, to.html)}
+    end
   end
 
   ## PubSub

@@ -11,7 +11,17 @@ defmodule SideboardMCP.Server do
     version: "0.1.0",
     capabilities: [:tools]
 
-  component(SideboardMCP.Tools.Whoami, name: "whoami")
+  component SideboardMCP.Tools.Whoami, name: "whoami"
+  component SideboardMCP.Tools.SearchArtifacts, name: "search_artifacts"
+  component SideboardMCP.Tools.ListFolders, name: "list_folders"
+  component SideboardMCP.Tools.CreateFolder, name: "create_folder"
+  component SideboardMCP.Tools.GetArtifact, name: "get_artifact"
+  component SideboardMCP.Tools.CreateArtifact, name: "create_artifact"
+  component SideboardMCP.Tools.EditArtifact, name: "edit_artifact"
+  component SideboardMCP.Tools.ReplaceArtifact, name: "replace_artifact"
+  component SideboardMCP.Tools.UpdateArtifactMetadata, name: "update_artifact_metadata"
+  component SideboardMCP.Tools.ListVersions, name: "list_versions"
+  component SideboardMCP.Tools.RestoreVersion, name: "restore_version"
 
   @impl true
   def init(client_info, frame), do: {:ok, assign(frame, :client_info, client_info)}

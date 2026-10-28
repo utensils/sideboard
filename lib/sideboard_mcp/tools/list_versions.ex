@@ -1,0 +1,37 @@
+defmodule SideboardMCP.Tools.ListVersions do
+  @moduledoc """
+  Lists an artifact's version history, newest first: number, author (person
+  or agent), change summary and time. Read a specific version with
+  get_artifact's `version`, and roll back with restore_version.
+  """
+  use Anubis.Server.Component,
+    type: :tool,
+    annotations: %{"readOnlyHint" => true, "openWorldHint" => false}
+
+  alias Sideboard.Library
+  alias SideboardMCP.{Present, Reply}
+
+  schema do
+    field :artifact_id, :integer, required: true, description: "The artifact's id"
+    field :limit, :integer, description: "Maximum versions to return (default 20)"
+  end
+
+  @impl true
+  def execute(params, frame) do
+    Reply.authorized(frame, :read, fn scope ->
+      case Library.get_artifact(scope, params.artifact_id) do
+        {:ok, artifact} ->
+          versions =
+            scope
+            |> Library.list_versions(artifact.id)
+            |> Enum.take(params[:limit] || 20)
+            |> Enum.map(&Present.version/1)
+
+          Reply.ok(frame, %{current_version: artifact.current_version_number, versions: versions})
+
+        {:error, reason} ->
+          Reply.error(frame, reason, "artifact")
+      end
+    end)
+  end
+end

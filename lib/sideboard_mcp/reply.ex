@@ -74,6 +74,67 @@ defmodule SideboardMCP.Reply do
     do: fail(frame, "not_found", "No folder with that id in this workspace.")
 
   @doc """
+  Replies to the outcome of a content or metadata write.
+  """
+  def write_result(frame, {:ok, artifact}, _artifact_id) do
+    scope = scope(frame)
+    artifact = Sideboard.Repo.preload(artifact, :tags)
+
+    ok(frame, %{
+      artifact: SideboardMCP.Present.artifact(artifact, scope),
+      message:
+        "Saved. The artifact is at version #{artifact.current_version_number}; " <>
+          "use base_version #{artifact.current_version_number} for your next change."
+    })
+  end
+
+  def write_result(frame, {:error, {:conflict, details}}, artifact_id) do
+    scope = scope(frame)
+    %{base_version: base, current_version: current} = details
+
+    diff =
+      case Sideboard.Library.diff_summary(scope, artifact_id, base, current) do
+        {:ok, summary} -> summary
+        _ -> nil
+      end
+
+    fail(
+      frame,
+      "version_conflict",
+      "The artifact moved on from version #{base} to #{current}; nothing was saved.",
+      %{
+        base_version: base,
+        current_version: current,
+        changes_since: Enum.map(details.changes_since, &SideboardMCP.Present.version/1),
+        diff_summary: diff,
+        hint:
+          "Call get_artifact to read version #{current}, check whether your change still " <>
+            "applies, then retry with base_version #{current}."
+      }
+    )
+  end
+
+  def write_result(frame, {:error, {:edit_failed, %{index: index, matches: matches}}}, _id) do
+    problem =
+      if matches == 0,
+        do: "was not found (or was empty)",
+        else: "matched #{matches} times; it must match exactly once"
+
+    fail(frame, "edit_failed", "Edit #{index}: old_string #{problem}. Nothing was saved.", %{
+      index: index,
+      matches: matches,
+      hint:
+        "Copy old_string exactly from get_artifact's html, including whitespace, and add " <>
+          "surrounding text until it is unique. Edits apply in order."
+    })
+  end
+
+  def write_result(frame, {:error, :version_not_found}, _id),
+    do: fail(frame, "not_found", "That version number doesn't exist for this artifact.")
+
+  def write_result(frame, {:error, reason}, _id), do: error(frame, reason, "artifact")
+
+  @doc """
   A failed result with an explicit code and message.
   """
   def fail(frame, code, message, details \\ %{}) do
