@@ -80,6 +80,12 @@ if config_env() == :prod do
 
   host = System.get_env("PHX_HOST") || "example.com"
 
+  # Must be a different host from PHX_HOST, and not a subdomain cookies are
+  # shared with.
+  config :sideboard,
+         :usercontent_host,
+         System.get_env("USERCONTENT_HOST") || "usercontent.#{host}"
+
   config :sideboard, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
 
   config :sideboard, SideboardWeb.Endpoint,

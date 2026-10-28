@@ -15,6 +15,10 @@ defmodule SideboardWeb.Endpoint do
     websocket: [connect_info: [session: @session_options]],
     longpoll: [connect_info: [session: @session_options]]
 
+  # Artifacts are served from their own host before anything else runs, so no
+  # session, cookie or injected app script ever reaches them.
+  plug SideboardWeb.Plugs.UserContentDispatch
+
   # Serve at "/" the static files from "priv/static" directory.
   #
   # When code reloading is disabled (e.g., in production),
