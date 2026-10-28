@@ -6,6 +6,10 @@ defmodule SideboardWeb.ArtifactComponents do
   """
   use SideboardWeb, :html
 
+  alias Sideboard.Accounts.User
+  alias Sideboard.Agents
+  alias Sideboard.Agents.Agent
+  alias Sideboard.Orgs
   alias SideboardWeb.UserContent
 
   @doc """
@@ -18,12 +22,13 @@ defmodule SideboardWeb.ArtifactComponents do
   attr :src, :string, required: true
   attr :title, :string, required: true
   attr :class, :any, default: nil
+  attr :secret, :string, default: nil, doc: "the edit-mode frame's message secret"
 
   def artifact_frame(assigns) do
     assigns = assign(assigns, :sandbox, UserContent.sandbox())
 
     ~H"""
-    <div id={@id} phx-hook=".ArtifactFrame" class={@class}>
+    <div id={@id} phx-hook=".ArtifactFrame" class={@class} data-secret={@secret}>
       <iframe
         src={@src}
         title={@title}
@@ -34,26 +39,64 @@ defmodule SideboardWeb.ArtifactComponents do
     </div>
     <script :type={Phoenix.LiveView.ColocatedHook} name=".ArtifactFrame">
       // The frame has an opaque origin, so messages are trusted by source
-      // (our own iframe's window) rather than by origin, and only carry
-      // harmless data in either direction.
+      // (our own iframe's window) rather than by origin. In view mode the
+      // artifact's own scripts share that window and can post anything, so
+      // only harmless messages are acted on. Edited HTML is accepted only
+      // with the edit frame's secret: in edit mode no artifact script runs,
+      // and a page the frame navigates to never learns the secret.
       export default {
         mounted() {
           this.scrollY = 0
           this.restoreY = null
+          this.highlights = null
           this.onMessage = (event) => {
-            const frame = this.el.querySelector("iframe")
+            const frame = this.frame()
             if (!frame || event.source !== frame.contentWindow) return
             const data = event.data
             if (!data || data.sideboard !== 1) return
+            const secret = this.el.dataset.secret
+            const signed = secret && data.secret === secret
 
-            if (data.type === "ready" && this.restoreY) {
-              frame.contentWindow.postMessage({type: "scroll_to", y: this.restoreY}, "*")
+            if (data.type === "ready") {
+              if (this.restoreY) this.post({type: "scroll_to", y: this.restoreY})
               this.restoreY = null
+              if (this.highlights && !secret) this.post(this.highlights)
             } else if (data.type === "scroll") {
               this.scrollY = Number(data.y) || 0
+            } else if (data.type === "dirty" && signed) {
+              this.pushEvent("text_dirty", {})
+            } else if (data.type === "html" && signed && typeof data.html === "string") {
+              this.pushEvent("text_html", {html: data.html})
+            } else if (data.type === "selection" && !secret) {
+              this.pushEvent("selection", {anchor: this.cleanAnchor(data.anchor)})
+            } else if (data.type === "anchors" && Array.isArray(data.found)) {
+              this.pushEvent("anchors_found", {found: data.found.map(String)})
             }
           }
           window.addEventListener("message", this.onMessage)
+          this.handleEvent("frame:serialize", () => this.post({type: "serialize"}))
+          this.handleEvent("frame:highlight", ({anchors, active}) => {
+            this.highlights = {type: "highlight", anchors, active}
+            this.post(this.highlights)
+          })
+        },
+        frame() {
+          return this.el.querySelector("iframe")
+        },
+        post(message) {
+          const frame = this.frame()
+          if (frame && frame.contentWindow) frame.contentWindow.postMessage(message, "*")
+        },
+        // Only the fields we use, as the types we expect.
+        cleanAnchor(anchor) {
+          if (!anchor || typeof anchor.quote !== "string") return null
+          const rect = this.frame().getBoundingClientRect()
+          return {
+            selector: String(anchor.selector || "").slice(0, 255),
+            quote: anchor.quote.slice(0, 500),
+            top: rect.top + (Number(anchor.bottom) || 0),
+            left: rect.left + (Number(anchor.left) || 0)
+          }
         },
         beforeUpdate() {
           this.restoreY = this.scrollY
@@ -108,6 +151,60 @@ defmodule SideboardWeb.ArtifactComponents do
     </div>
     """
   end
+
+  @doc """
+  A line diff from `Sideboard.Library.Diff.hunks/3`, or a size summary when
+  the documents are too large to diff exactly.
+  """
+  attr :id, :string, required: true
+  attr :hunks, :any, required: true
+
+  def line_diff(%{hunks: {:too_large, stats}} = assigns) do
+    assigns = assign(assigns, :stats, stats)
+
+    ~H"""
+    <p id={@id} class="text-sm text-base-content/70">
+      Too large to show line by line: +{@stats.added} −{@stats.removed} lines.
+    </p>
+    """
+  end
+
+  def line_diff(%{hunks: []} = assigns) do
+    ~H"""
+    <p id={@id} class="text-sm text-base-content/70">No changes.</p>
+    """
+  end
+
+  def line_diff(assigns) do
+    ~H"""
+    <div id={@id} class="space-y-3 font-mono text-xs overflow-x-auto">
+      <table :for={hunk <- @hunks} class="w-full border border-base-300 rounded-box">
+        <tr
+          :for={{op, old_no, new_no, text} <- hunk}
+          class={[op == :ins && "bg-success/15", op == :del && "bg-error/15"]}
+          data-op={op}
+        >
+          <td class="w-10 px-1 text-right text-base-content/50 select-none">{old_no}</td>
+          <td class="w-10 px-1 text-right text-base-content/50 select-none">{new_no}</td>
+          <td class="w-4 select-none">{diff_marker(op)}</td>
+          <td class="whitespace-pre-wrap break-all pr-2">{text}</td>
+        </tr>
+      </table>
+    </div>
+    """
+  end
+
+  defp diff_marker(:ins), do: "+"
+  defp diff_marker(:del), do: "−"
+  defp diff_marker(:eq), do: ""
+
+  @doc """
+  Who wrote something: an agent's label such as "Claude (Sean's)", or the
+  person's name.
+  """
+  def author_label(_user, %Agent{} = agent), do: Agents.label(agent)
+  def author_label(%User{} = user, _agent), do: Orgs.display_name(user)
+  def author_label(_user, _agent), do: "Someone"
 
   @doc """
   What the usercontent token needs to serve an artifact's current version.

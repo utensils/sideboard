@@ -92,9 +92,57 @@ defmodule SideboardWeb.Plugs.UserContentDispatchTest do
     assert get(conn, usercontent("/a/#{wrong_salt}")).status == 404
   end
 
-  test "edit-mode tokens are not served yet", %{conn: conn, version: version} do
-    url = UserContent.version_url(version, :edit)
-    assert get(conn, usercontent(usercontent_path(url))).status == 404
+  test "edit mode lets only the bridge run, signed with the frame's secret",
+       %{conn: conn, version: version} do
+    url = UserContent.version_url(version, {:edit, "s3cret"})
+    conn = get(conn, usercontent(usercontent_path(url)))
+
+    assert conn.status == 200
+    [csp] = get_resp_header(conn, "content-security-policy")
+    # No inline, eval or CDN scripts: only the nonce.
+    [_, nonce] = Regex.run(~r/script-src 'nonce-([^']+)';/, csp)
+    assert csp =~ "connect-src 'none'"
+    assert csp =~ "sandbox allow-scripts"
+
+    assert conn.resp_body =~ ~s(<script data-sideboard-bridge nonce="#{nonce}">)
+    assert conn.resp_body =~ ~s("secret":"s3cret")
+    assert conn.resp_body =~ ~s("mode":"edit")
+    # The artifact's own script is still in the document, just inert.
+    assert conn.resp_body =~ "<script>document.title = 'hi'</script>"
+
+    # Each response gets its own nonce.
+    [csp2] =
+      conn
+      |> recycle()
+      |> get(usercontent(usercontent_path(url)))
+      |> get_resp_header("content-security-policy")
+
+    refute csp2 == csp
+  end
+
+  test "serves drafts as previews, and only with all ids agreeing",
+       %{conn: conn, scope: scope, artifact: artifact} do
+    {:ok, draft} = Library.put_draft(scope, artifact.id, "<p>Draft</p>")
+    conn = get(conn, usercontent(usercontent_path(UserContent.draft_url(draft))))
+
+    assert conn.status == 200
+    assert conn.resp_body =~ "<p>Draft</p>"
+    [csp] = get_resp_header(conn, "content-security-policy")
+    assert csp =~ "script-src 'unsafe-inline'"
+
+    other = artifact_fixture(org_scope_fixture())
+    forged = UserContent.draft_url(%{draft | org_id: other.org_id})
+    assert get(build_conn(), usercontent(usercontent_path(forged))).status == 404
+
+    # A draft id is never accepted as a version id, or the reverse.
+    as_version =
+      Phoenix.Token.sign(
+        SideboardWeb.Endpoint,
+        "usercontent",
+        {draft.org_id, draft.artifact_id, draft.id, :view}
+      )
+
+    refute get(build_conn(), usercontent("/a/#{as_version}")).resp_body =~ "<p>Draft</p>"
   end
 
   test "no app routes exist on the usercontent host", %{conn: conn} do

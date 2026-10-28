@@ -9,7 +9,16 @@ defmodule SideboardWeb.UserContent do
   so the frame's origin is opaque).
 
   Access is a short-lived `Phoenix.Token` naming the org, artifact, version
-  and mode, minted by the app for a member who can read the artifact.
+  and mode, minted by the app for a member who can read the artifact. Modes:
+
+    * `:view` - the artifact as written, scripts and all.
+    * `{:edit, secret}` - text editing. The CSP lets only the bridge run (by
+      nonce), so the DOM matches the source and the person edits the
+      document itself rather than what its scripts drew. The bridge signs its
+      messages with `secret`, which is never in anything the frame could
+      have been navigated to.
+    * `:preview` - someone's unsaved draft (`Sideboard.Library.Draft`) from
+      the code editor; runs like `:view`.
   """
 
   alias SideboardWeb.Endpoint
@@ -39,8 +48,25 @@ defmodule SideboardWeb.UserContent do
   @doc """
   A URL that serves `version` of an artifact for the next ten minutes.
   """
-  def version_url(%{org_id: org_id, artifact_id: artifact_id, id: version_id}, mode \\ :view) do
-    token = Phoenix.Token.sign(Endpoint, @salt, {org_id, artifact_id, version_id, mode})
+  def version_url(%{org_id: org_id, artifact_id: artifact_id, id: version_id}, mode \\ :view)
+      when mode == :view or (is_tuple(mode) and elem(mode, 0) == :edit) do
+    url(org_id, artifact_id, version_id, mode)
+  end
+
+  @doc """
+  A URL that serves a draft (see `Sideboard.Library.put_draft/3`).
+  """
+  def draft_url(%{org_id: org_id, artifact_id: artifact_id, id: draft_id}) do
+    url(org_id, artifact_id, draft_id, :preview)
+  end
+
+  @doc """
+  A random secret for an `{:edit, secret}` frame's messages.
+  """
+  def edit_secret, do: Base.url_encode64(:crypto.strong_rand_bytes(18), padding: false)
+
+  defp url(org_id, artifact_id, id, mode) do
+    token = Phoenix.Token.sign(Endpoint, @salt, {org_id, artifact_id, id, mode})
     origin() <> "/a/" <> token
   end
 
@@ -64,12 +90,17 @@ defmodule SideboardWeb.UserContent do
   `sandbox` directive applies the iframe's sandbox even when the URL is opened
   directly in a tab.
   """
-  def csp(cdn_hosts) do
+  def csp(cdn_hosts, nonce \\ nil) do
     cdns = Enum.map_join(cdn_hosts, " ", &("https://" <> &1))
+
+    scripts =
+      if nonce,
+        do: "script-src 'nonce-#{nonce}'",
+        else: "script-src 'unsafe-inline' 'unsafe-eval' #{cdns}"
 
     [
       "default-src 'none'",
-      "script-src 'unsafe-inline' 'unsafe-eval' #{cdns}",
+      scripts,
       "style-src 'unsafe-inline' #{cdns} https://fonts.googleapis.com",
       "font-src data: #{cdns} https://fonts.gstatic.com",
       "img-src data: blob: #{cdns}",
@@ -86,13 +117,22 @@ defmodule SideboardWeb.UserContent do
   @doc """
   Adds the bridge script before the last `</body>`, or at the end when there
   is none. The stored HTML is never changed.
+
+  Options: `:mode` (`:view` or `:edit`), `:secret` and `:nonce` for edit
+  mode.
   """
-  def inject_bridge(html) do
-    origin = Jason.encode!(app_origin(), escape: :html_safe)
+  def inject_bridge(html, opts \\ []) do
+    config =
+      Jason.encode!(
+        %{origin: app_origin(), mode: Keyword.get(opts, :mode, :view), secret: opts[:secret]},
+        escape: :html_safe
+      )
+
+    nonce = if opts[:nonce], do: ~s( nonce="#{opts[:nonce]}"), else: ""
 
     script =
-      ~s(<script data-sideboard-bridge>) <>
-        String.replace(@bridge, "__APP_ORIGIN__", origin) <> "</script>"
+      ~s(<script data-sideboard-bridge#{nonce}>) <>
+        String.replace(@bridge, "__SIDEBOARD_CONFIG__", config) <> "</script>"
 
     case :binary.matches(html, ["</body>", "</BODY>", "</Body>"]) do
       [] ->
