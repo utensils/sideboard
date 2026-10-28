@@ -92,6 +92,15 @@ defmodule SideboardWeb.ArtifactLive.Show do
               >
                 <.icon name="hero-clock-micro" class="size-4" /> History
               </button>
+              <button
+                :if={@can_write}
+                id="open-share"
+                class={["btn btn-sm", @artifact.visibility == :public_link && "btn-info"]}
+                phx-click="share_dialog"
+              >
+                <.icon name="hero-link-micro" class="size-4" />
+                {if @artifact.visibility == :public_link, do: "Shared", else: "Share"}
+              </button>
               <a
                 href={@frame_url}
                 target="_blank"
@@ -287,6 +296,54 @@ defmodule SideboardWeb.ArtifactLive.Show do
         </aside>
       </div>
 
+      <dialog :if={@share_open} id="share-dialog" class="modal modal-open">
+        <div class="modal-box">
+          <h3 class="font-semibold">Share a read-only link</h3>
+          <p class="text-sm text-base-content/70 mt-1">
+            Anyone with the link can view the current version without signing in. They can't see comments or history.
+          </p>
+          <label class="label mt-4 cursor-pointer gap-3">
+            <input
+              id="share-toggle"
+              type="checkbox"
+              class="toggle toggle-primary"
+              checked={@artifact.visibility == :public_link}
+              phx-click="toggle_share"
+            />
+            <span>Anyone with the link can view</span>
+          </label>
+          <div :if={@artifact.visibility == :public_link} class="mt-3 space-y-2">
+            <div class="join w-full">
+              <input
+                id="share-url"
+                type="text"
+                readonly
+                value={url(~p"/s/#{@artifact.share_token}")}
+                class="input input-sm join-item w-full"
+              />
+              <button
+                class="btn btn-sm join-item"
+                phx-click={JS.dispatch("sideboard:copy", to: "#share-url")}
+              >
+                Copy
+              </button>
+            </div>
+            <button
+              id="regenerate-share"
+              class="btn btn-xs btn-ghost"
+              phx-click="regenerate_share"
+              data-confirm="Make a new link? The current one will stop working."
+            >
+              Make a new link
+            </button>
+          </div>
+          <div class="modal-action">
+            <button class="btn btn-sm" phx-click="share_dialog">Done</button>
+          </div>
+        </div>
+        <div class="modal-backdrop" phx-click="share_dialog"></div>
+      </dialog>
+
       <dialog :if={@diff} id="diff-dialog" class="modal modal-open">
         <div class="modal-box max-w-5xl">
           <h3 class="font-semibold mb-3">{@diff.title}</h3>
@@ -354,6 +411,7 @@ defmodule SideboardWeb.ArtifactLive.Show do
            versions: [],
            viewing: nil,
            diff: nil,
+           share_open: false,
            present: Presence.list_present(artifact.id),
            threads: [],
            comment_status: :open,
@@ -513,6 +571,24 @@ defmodule SideboardWeb.ArtifactLive.Show do
     end
   end
 
+  ## Sharing
+
+  def handle_event("share_dialog", _params, socket),
+    do: {:noreply, assign(socket, share_open: !socket.assigns.share_open)}
+
+  def handle_event("toggle_share", _params, socket) do
+    %{current_scope: scope, artifact: artifact} = socket.assigns
+
+    if artifact.visibility == :public_link,
+      do: share_result(socket, Library.unshare_artifact(scope, artifact.id)),
+      else: share_result(socket, Library.share_artifact(scope, artifact.id))
+  end
+
+  def handle_event("regenerate_share", _params, socket) do
+    %{current_scope: scope, artifact: artifact} = socket.assigns
+    share_result(socket, Library.share_artifact(scope, artifact.id, regenerate: true))
+  end
+
   ## Comments
 
   def handle_event("comment_status", %{"status" => status}, socket)
@@ -617,6 +693,13 @@ defmodule SideboardWeb.ArtifactLive.Show do
     {:noreply, socket |> count_open() |> load_threads()}
   end
 
+  def handle_info({:share_changed, _}, socket) do
+    {:ok, artifact} =
+      Library.get_artifact(socket.assigns.current_scope, socket.assigns.artifact.id)
+
+    {:noreply, assign(socket, artifact: artifact)}
+  end
+
   def handle_info(%Phoenix.Socket.Broadcast{event: "presence_diff"}, socket) do
     {:noreply, assign(socket, present: Presence.list_present(socket.assigns.artifact.id))}
   end
@@ -649,6 +732,16 @@ defmodule SideboardWeb.ArtifactLive.Show do
   defp new_version(socket, artifact, _number), do: assign(socket, artifact: artifact)
 
   ## Helpers
+
+  defp share_result(socket, {:ok, _artifact}) do
+    {:ok, artifact} =
+      Library.get_artifact(socket.assigns.current_scope, socket.assigns.artifact.id)
+
+    {:noreply, assign(socket, artifact: artifact)}
+  end
+
+  defp share_result(socket, {:error, _}),
+    do: {:noreply, put_flash(socket, :error, "You can't change sharing for this artifact.")}
 
   defp open_panel(socket, :history), do: socket |> assign(panel: :history) |> load_versions()
 

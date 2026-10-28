@@ -64,8 +64,24 @@ defmodule SideboardWeb.ArtifactLive.Index do
         </aside>
 
         <section class="flex-1 min-w-0 space-y-4">
+          <form id="search-form" phx-change="search" phx-submit="search" role="search">
+            <label class="input w-full">
+              <.icon name="hero-magnifying-glass-micro" class="size-4 opacity-60" />
+              <input
+                type="search"
+                name="q"
+                value={@q}
+                placeholder="Search titles, descriptions and text"
+                phx-debounce="250"
+                autocomplete="off"
+              />
+            </label>
+          </form>
+
           <.header>
-            {heading(@folder, @tag, @current_scope.org.name)}
+            {if @q != "",
+              do: "Results for “#{@q}”",
+              else: heading(@folder, @tag, @current_scope.org.name)}
             <:subtitle>
               {ngettext("1 artifact", "%{count} artifacts", @count)}
             </:subtitle>
@@ -105,6 +121,18 @@ defmodule SideboardWeb.ArtifactLive.Index do
                 </.link>
                 <p :if={artifact.description} class="text-sm text-base-content/70 line-clamp-2">
                   {artifact.description}
+                </p>
+                <p
+                  :if={@snippets[artifact.id] not in [nil, []]}
+                  id={"snippet-#{artifact.id}"}
+                  class="text-xs text-base-content/80 line-clamp-3"
+                >
+                  <%= for {kind, text} <- @snippets[artifact.id] do %>
+                    <mark
+                      :if={kind == :match}
+                      class="bg-warning/40 text-inherit rounded-sm"
+                    >{text}</mark><span :if={kind == :text}>{text}</span>
+                  <% end %>
                 </p>
                 <.tag_list tags={artifact.tags} org_slug={@org_slug} />
                 <p class="text-xs text-base-content/60">
@@ -166,15 +194,39 @@ defmodule SideboardWeb.ArtifactLive.Index do
     scope = socket.assigns.current_scope
     folder = Enum.find(socket.assigns.folders, &(to_string(&1.id) == params["folder"]))
     tag = if params["tag"] not in [nil, ""], do: params["tag"]
-    artifacts = Library.list_artifacts(scope, folder_id: folder && folder.id, tag: tag)
+    q = params["q"] |> to_string() |> String.trim() |> String.slice(0, 200)
+    folder_id = folder && folder.id
+
+    {artifacts, snippets} =
+      if q == "" do
+        {Library.list_artifacts(scope, folder_id: folder_id, tag: tag), %{}}
+      else
+        hits =
+          Library.search_artifacts(scope, q,
+            folder_id: folder_id,
+            tags: List.wrap(tag),
+            limit: 50,
+            highlight: true
+          )
+
+        {Enum.map(hits, &elem(&1, 0)), Map.new(hits, fn {a, snippet} -> {a.id, snippet} end)}
+      end
 
     {:noreply,
      socket
-     |> assign(folder: folder, tag: tag, count: length(artifacts))
+     |> assign(folder: folder, tag: tag, q: q, snippets: snippets, count: length(artifacts))
      |> stream(:artifacts, artifacts, reset: true)}
   end
 
   @impl true
+  def handle_event("search", %{"q" => q}, socket) do
+    params =
+      [folder: socket.assigns.folder && socket.assigns.folder.id, tag: socket.assigns.tag, q: q]
+      |> Enum.reject(fn {_k, v} -> v in [nil, ""] end)
+
+    {:noreply, push_patch(socket, to: ~p"/o/#{socket.assigns.org_slug}?#{params}", replace: true)}
+  end
+
   def handle_event("create_folder", %{"folder" => params}, socket) do
     scope = socket.assigns.current_scope
     params = Map.put(params, "parent_id", socket.assigns.folder && socket.assigns.folder.id)

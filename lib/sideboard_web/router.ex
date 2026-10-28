@@ -21,6 +21,11 @@ defmodule SideboardWeb.Router do
     pipe_through :browser
 
     get "/", PageController, :home
+
+    # Public, read-only share links: the token is the credential.
+    live_session :shared, on_mount: [{SideboardWeb.UserAuth, :mount_current_scope}] do
+      live "/s/:token", ShareLive.Show, :show
+    end
   end
 
   # No session, CSRF or browser headers: MCP clients authenticate with bearer
@@ -122,6 +127,7 @@ defmodule SideboardWeb.Router do
       ] do
       live "/o/:org_slug/settings", OrgLive.Settings, :general
       live "/o/:org_slug/settings/members", OrgLive.Settings, :members
+      live "/o/:org_slug/settings/theme", ThemeLive.Edit, :edit
     end
   end
 

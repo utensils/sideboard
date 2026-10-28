@@ -1,12 +1,20 @@
 defmodule Sideboard.Themes do
   @moduledoc """
   Workspace design tokens: CSS custom properties artifacts opt into by pasting
-  the generated CSS. Every workspace uses the defaults until themes become
-  editable.
+  the generated CSS. Workspaces start from the defaults below; admins can
+  override any token (stored in `Sideboard.Themes.Theme`), but not add new
+  ones, since the design guide documents this exact set.
+
+  Values end up inside CSS (`css/1`, the editor's preview), so they are
+  validated strictly: colors must be hex, other values a short run of
+  characters that can't close a declaration or a block.
   """
 
+  import Ecto.Query, warn: false
+
   alias Sideboard.Accounts.Scope
-  alias Sideboard.Policy
+  alias Sideboard.{Policy, Repo}
+  alias Sideboard.Themes.Theme
 
   @light %{
     "--sb-color-bg" => "#ffffff",
@@ -64,13 +72,104 @@ defmodule Sideboard.Themes do
     "--sb-page-width" => "1080px"
   }
 
+  @sets [:shared, :light, :dark]
+  @color ~r/\A#[0-9a-fA-F]{6}\z/
+  @value ~r/\A[\w\s,."'%()#+-]{1,200}\z/u
+
+  @doc """
+  The default tokens, as `get_theme/1` returns them.
+  """
+  def defaults, do: %{shared: @shared, light: @light, dark: @dark}
+
   @doc """
   The workspace's tokens: `shared` (fonts, radii, spacing) plus `light` and
-  `dark` color sets.
+  `dark` color sets, with the workspace's overrides applied.
   """
   def get_theme(%Scope{} = scope) do
     with :ok <- Policy.authorize(scope, :read) do
-      {:ok, %{shared: @shared, light: @light, dark: @dark}}
+      {:ok, merge(defaults(), get_overrides(scope))}
+    end
+  end
+
+  defp get_overrides(scope) do
+    case Repo.get_by(Theme, org_id: Scope.org_id(scope)) do
+      nil -> %{shared: %{}, light: %{}, dark: %{}}
+      theme -> Map.take(theme, @sets)
+    end
+  end
+
+  defp merge(base, overrides),
+    do: Map.new(@sets, &{&1, Map.merge(base[&1], Map.get(overrides, &1, %{}))})
+
+  @doc """
+  Checks a full or partial set of tokens (`%{"light" => %{"--sb-…" => v}}`,
+  string or atom set keys) without saving. Returns `{:ok, tokens}` with
+  every set present, or `{:error, errors}` listing `{set, name, message}`.
+  """
+  def validate(tokens) when is_map(tokens) do
+    {sets, errors} =
+      Enum.map_reduce(@sets, [], fn set, errors ->
+        given = Map.get(tokens, set) || Map.get(tokens, Atom.to_string(set)) || %{}
+        allowed = defaults()[set]
+
+        {valid, bad} =
+          Enum.split_with(given, fn {name, value} -> valid_token?(set, allowed, name, value) end)
+
+        errors =
+          errors ++
+            Enum.map(bad, fn {name, value} -> {set, name, error(allowed, name, value)} end)
+
+        {{set, Map.new(valid, fn {name, value} -> {name, String.trim(value)} end)}, errors}
+      end)
+
+    if errors == [], do: {:ok, Map.new(sets)}, else: {:error, errors}
+  end
+
+  defp valid_token?(set, allowed, name, value) do
+    is_binary(value) and Map.has_key?(allowed, name) and
+      Regex.match?(if(color_set?(set, name), do: @color, else: @value), String.trim(value))
+  end
+
+  defp color_set?(set, name),
+    do: set in [:light, :dark] or String.starts_with?(name, "--sb-color")
+
+  defp error(allowed, name, _value) when not is_map_key(allowed, name), do: "isn't a theme token"
+  defp error(_allowed, "--sb-" <> _, _value), do: "isn't a valid value"
+
+  @doc """
+  Saves the workspace's theme. Only values that differ from the defaults
+  are stored, so later changes to defaults still reach the workspace. Needs
+  `:manage_org`.
+  """
+  def update_theme(%Scope{} = scope, tokens) do
+    with :ok <- Policy.authorize(scope, :manage_org),
+         {:ok, tokens} <- validate(tokens) do
+      overrides =
+        Map.new(@sets, fn set ->
+          {set, Map.reject(tokens[set], fn {name, value} -> defaults()[set][name] == value end)}
+        end)
+
+      now = DateTime.utc_now(:second)
+
+      Repo.insert(
+        struct(Theme, Map.merge(overrides, %{org_id: Scope.org_id(scope)})),
+        on_conflict: [set: Map.to_list(overrides) ++ [updated_at: now]],
+        conflict_target: :org_id
+      )
+      |> case do
+        {:ok, _theme} -> get_theme(scope)
+        error -> error
+      end
+    end
+  end
+
+  @doc """
+  Puts every token back to its default.
+  """
+  def reset_theme(%Scope{} = scope) do
+    with :ok <- Policy.authorize(scope, :manage_org) do
+      Repo.delete_all(from t in Theme, where: t.org_id == ^Scope.org_id(scope))
+      get_theme(scope)
     end
   end
 

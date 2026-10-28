@@ -14,6 +14,10 @@ defmodule Sideboard.Library.Artifact do
     field :slug, :string
     field :description, :string
     field :current_version_number, :integer, default: 0
+    # `:public_link` lets anyone holding `share_token` view the current
+    # version, read-only, without signing in.
+    field :visibility, Ecto.Enum, values: [:org, :public_link], default: :org
+    field :share_token, :string, redact: true
     field :org_id, :id
     field :created_by_user_id, :id
 
