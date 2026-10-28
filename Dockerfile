@@ -23,6 +23,10 @@ ARG DEBIAN_VERSION=trixie-20261027-slim
 
 ARG BUILDER_IMAGE="docker.io/hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-debian-${DEBIAN_VERSION}"
 ARG RUNNER_IMAGE="docker.io/debian:${DEBIAN_VERSION}"
+# Keep in step with `node` in mise.toml. Node is only used for `npm ci`.
+ARG NODE_IMAGE="docker.io/node:24.22.1-trixie-slim"
+
+FROM ${NODE_IMAGE} AS node
 
 FROM ${BUILDER_IMAGE} AS builder
 
@@ -30,6 +34,10 @@ FROM ${BUILDER_IMAGE} AS builder
 RUN apt-get update \
   && apt-get install -y --no-install-recommends build-essential git \
   && rm -rf /var/lib/apt/lists/*
+
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
 
 # prepare build dir
 WORKDIR /app
@@ -52,6 +60,7 @@ RUN mkdir config
 COPY config/config.exs config/${MIX_ENV}.exs config/
 RUN mix deps.compile
 
+COPY assets/package.json assets/package-lock.json assets/
 RUN mix assets.setup
 
 COPY priv priv

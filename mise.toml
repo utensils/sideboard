@@ -1,3 +1,6 @@
 [tools]
 erlang = "29.1.2"
 elixir = "1.20.4-otp-29"
+# Only for `npm ci` of the editor packages; esbuild and tailwind stay on
+# their Elixir wrappers.
+node = "24.22.1"

@@ -1,0 +1,11 @@
+{
+  "name": "sideboard-assets",
+  "private": true,
+  "dependencies": {
+    "@codemirror/lang-html": "6.4.12",
+    "@codemirror/merge": "6.12.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.15",
+    "codemirror": "6.0.2"
+  }
+}
