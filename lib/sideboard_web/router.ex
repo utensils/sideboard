@@ -111,6 +111,7 @@ defmodule SideboardWeb.Router do
       live "/o/:org_slug", ArtifactLive.Index, :index
       live "/o/:org_slug/a/:slug", ArtifactLive.Show, :show
       live "/o/:org_slug/tokens", TokenLive.Index, :index
+      live "/o/:org_slug/connections", ConnectionLive.Index, :index
     end
 
     live_session :org_admin,
