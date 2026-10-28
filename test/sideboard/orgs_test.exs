@@ -54,6 +54,7 @@ defmodule Sideboard.OrgsTest do
       assert {:error, :forbidden} = Orgs.update_member_role(admin, editor_m.id, :owner)
       assert {:error, :forbidden} = Orgs.update_member_role(admin, owner_m.id, :editor)
       assert {:error, :forbidden} = Orgs.update_member_role(editor, editor_m.id, :admin)
+      assert {:error, :invalid_role} = Orgs.update_member_role(admin, editor_m.id, "root")
     end
 
     test "an org keeps at least one owner", %{owner: owner} do

@@ -136,9 +136,8 @@ defmodule Sideboard.Orgs do
   an organization always keeps at least one owner.
   """
   def update_member_role(%Scope{} = scope, membership_id, role) do
-    role = to_role(role)
-
-    with :ok <- Policy.authorize(scope, :manage_members),
+    with {:ok, role} <- to_role(role),
+         :ok <- Policy.authorize(scope, :manage_members),
          {:ok, membership} <- get_membership(scope, membership_id),
          :ok <- check_owner_change(scope, membership, role) do
       membership |> Membership.changeset(%{role: role}) |> Repo.update()
@@ -175,8 +174,12 @@ defmodule Sideboard.Orgs do
     )
   end
 
-  defp to_role(role) when is_atom(role), do: role
-  defp to_role(role) when is_binary(role), do: String.to_existing_atom(role)
+  defp to_role(role) do
+    case Enum.find(Membership.roles(), &(&1 == role or Atom.to_string(&1) == role)) do
+      nil -> {:error, :invalid_role}
+      role -> {:ok, role}
+    end
+  end
 
   ## Invitations
 
