@@ -60,7 +60,9 @@ defmodule SideboardWeb.UserContent do
   Inline scripts and styles run (artifacts are self-contained), plus anything
   from the org's CDN allowlist. Network access is otherwise closed:
   `connect-src`, `form-action` and image hosts are locked down so an artifact
-  can't send what it sees anywhere. Only the app may frame it.
+  can't send what it sees anywhere. Only the app may frame it, and the
+  `sandbox` directive applies the iframe's sandbox even when the URL is opened
+  directly in a tab.
   """
   def csp(cdn_hosts) do
     cdns = Enum.map_join(cdn_hosts, " ", &("https://" <> &1))
@@ -75,7 +77,8 @@ defmodule SideboardWeb.UserContent do
       "connect-src 'none'",
       "form-action 'none'",
       "base-uri 'none'",
-      "frame-ancestors #{app_origin()}"
+      "frame-ancestors #{app_origin()}",
+      "sandbox #{@sandbox}"
     ]
     |> Enum.map_join("; ", &String.trim/1)
   end

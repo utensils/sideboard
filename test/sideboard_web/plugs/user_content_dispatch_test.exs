@@ -37,6 +37,7 @@ defmodule SideboardWeb.Plugs.UserContentDispatchTest do
     assert csp =~ "connect-src 'none'"
     assert csp =~ "form-action 'none'"
     assert csp =~ "frame-ancestors #{SideboardWeb.Endpoint.url()}"
+    assert csp =~ "sandbox allow-scripts allow-popups allow-forms"
     assert csp =~ "script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com"
 
     # The stored HTML comes through untouched, with the bridge added at serve time.
