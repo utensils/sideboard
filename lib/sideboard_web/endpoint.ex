@@ -18,6 +18,7 @@ defmodule SideboardWeb.Endpoint do
   # Artifacts are served from their own host before anything else runs, so no
   # session, cookie or injected app script ever reaches them.
   plug SideboardWeb.Plugs.UserContentDispatch
+  plug SideboardWeb.Plugs.Health
 
   # Serve at "/" the static files from "priv/static" directory.
   #
