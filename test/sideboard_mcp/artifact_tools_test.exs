@@ -20,7 +20,8 @@ defmodule SideboardMCP.ArtifactToolsTest do
 
     for name <- ~w(whoami search_artifacts list_folders create_folder get_artifact create_artifact
                    edit_artifact replace_artifact update_artifact_metadata list_versions
-                   restore_version) do
+                   restore_version list_comments add_comment reply_to_comment
+                   resolve_comment get_design_guide get_theme) do
       assert name in names
     end
 
