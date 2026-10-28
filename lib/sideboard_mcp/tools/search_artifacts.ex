@@ -1,0 +1,36 @@
+defmodule SideboardMCP.Tools.SearchArtifacts do
+  @moduledoc """
+  Finds artifacts in this workspace by words in their title, description or
+  visible text, optionally within a folder and/or carrying all given tags.
+  With no query it lists the most recently updated artifacts. Use it before
+  creating something new, to check whether an artifact for the topic already
+  exists and should be edited instead. Results include each artifact's id,
+  current version and a text snippet; call get_artifact for the HTML.
+  """
+  use Anubis.Server.Component,
+    type: :tool,
+    annotations: %{"readOnlyHint" => true, "openWorldHint" => false}
+
+  alias Sideboard.Library
+  alias SideboardMCP.{Present, Reply}
+
+  schema do
+    field :query, :string, description: "Words to look for; all must appear. Omit to list recent."
+    field :folder_id, :integer, description: "Only artifacts directly in this folder"
+    field :tags, {:list, :string}, description: "Only artifacts that have all of these tags"
+    field :limit, :integer, description: "Maximum results, 1-50 (default 20)"
+  end
+
+  @impl true
+  def execute(params, frame) do
+    Reply.authorized(frame, :read, fn scope ->
+      opts = [folder_id: params[:folder_id], tags: params[:tags], limit: params[:limit] || 20]
+      hits = Library.search_artifacts(scope, params[:query] || "", opts)
+
+      Reply.ok(frame, %{
+        count: length(hits),
+        results: Enum.map(hits, &Present.search_hit(&1, scope))
+      })
+    end)
+  end
+end

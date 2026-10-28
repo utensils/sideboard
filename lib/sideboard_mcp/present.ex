@@ -22,6 +22,9 @@ defmodule SideboardMCP.Present do
     }
   end
 
+  def search_hit({artifact, snippet}, scope),
+    do: Map.put(artifact(artifact, scope), :snippet, snippet)
+
   def version(version) do
     %{
       number: version.number,
@@ -33,8 +36,24 @@ defmodule SideboardMCP.Present do
     }
   end
 
-  def folder(folder) do
-    %{id: folder.id, name: folder.name, parent_id: folder.parent_id}
+  def folder(folder, paths \\ %{}) do
+    %{id: folder.id, name: folder.name, parent_id: folder.parent_id, path: paths[folder.id]}
+  end
+
+  @doc """
+  "Parent/Child" paths for every folder, keyed by id.
+  """
+  def folder_paths(folders) do
+    by_id = Map.new(folders, &{&1.id, &1})
+    Map.new(folders, &{&1.id, folder_path(&1, by_id, [])})
+  end
+
+  defp folder_path(nil, _by_id, acc), do: Enum.join(acc, "/")
+
+  defp folder_path(folder, by_id, acc) do
+    if length(acc) > map_size(by_id),
+      do: Enum.join(acc, "/"),
+      else: folder_path(by_id[folder.parent_id], by_id, [folder.name | acc])
   end
 
   @doc """
