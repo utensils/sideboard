@@ -73,7 +73,8 @@ defmodule SideboardWeb.Router do
         {SideboardWeb.UserAuth, :require_authenticated},
         {SideboardWeb.OrgHooks, :assign_org}
       ] do
-      live "/o/:org_slug", OrgLive.Home, :index
+      live "/o/:org_slug", ArtifactLive.Index, :index
+      live "/o/:org_slug/a/:slug", ArtifactLive.Show, :show
     end
 
     live_session :org_admin,
