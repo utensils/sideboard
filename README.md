@@ -8,11 +8,17 @@ them together, with every change versioned.
 
 ```sh
 mise install          # installs the pinned Erlang and Elixir from mise.toml
-mix setup             # deps, database, assets
+mix setup             # deps, database, assets, seeds
 mix phx.server        # http://localhost:4000
 ```
 
 PostgreSQL must be running locally (user `postgres`, password `postgres`).
+
+The seeds create a dev login, `dev@example.com` / `sideboard-dev`, with a few
+sample artifacts. Artifacts are served from `usercontent.localhost:4000`,
+which resolves to your machine without editing `/etc/hosts`. Open the app at
+`localhost` (not `127.0.0.1`), because artifacts only allow that origin to
+frame them.
 
 GitHub and Google sign-in need OAuth app credentials in the environment:
 `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`,
