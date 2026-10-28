@@ -12,7 +12,7 @@ defmodule SideboardMCP.Tools.GetArtifact do
     type: :tool,
     annotations: %{"readOnlyHint" => true, "openWorldHint" => false}
 
-  alias Sideboard.{Discussions, Library}
+  alias Sideboard.{AgentPresence, Discussions, Library}
   alias SideboardMCP.{Present, Reply}
 
   schema do
@@ -30,6 +30,7 @@ defmodule SideboardMCP.Tools.GetArtifact do
       with {:ok, artifact} <- fetch(scope, params),
            {:ok, version} <- Library.get_version(scope, artifact.id, params[:version] || :current) do
         open = scope |> Discussions.list_comments(artifact.id, status: :open) |> length()
+        AgentPresence.touch(scope, artifact.id, :reading)
 
         Reply.ok(
           frame,

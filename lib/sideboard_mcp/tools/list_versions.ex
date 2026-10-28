@@ -8,7 +8,7 @@ defmodule SideboardMCP.Tools.ListVersions do
     type: :tool,
     annotations: %{"readOnlyHint" => true, "openWorldHint" => false}
 
-  alias Sideboard.Library
+  alias Sideboard.{AgentPresence, Library}
   alias SideboardMCP.{Present, Reply}
 
   schema do
@@ -24,6 +24,8 @@ defmodule SideboardMCP.Tools.ListVersions do
     Reply.authorized(frame, required_action(), fn scope ->
       case Library.get_artifact(scope, params.artifact_id) do
         {:ok, artifact} ->
+          AgentPresence.touch(scope, artifact.id, :reading)
+
           versions =
             scope
             |> Library.list_versions(artifact.id)
