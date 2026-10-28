@@ -82,7 +82,7 @@ defmodule Sideboard.Accounts do
     |> Repo.transaction()
     |> case do
       {:ok, %{user: user}} -> {:ok, user}
-      {:error, :user, changeset, _} -> {:error, changeset}
+      {:error, _step, changeset, _} -> {:error, changeset}
     end
   end
 
