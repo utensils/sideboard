@@ -36,6 +36,40 @@ defmodule SideboardMCP.Present do
     }
   end
 
+  def comment(comment) do
+    base = %{
+      id: comment.id,
+      body: comment.body,
+      author: author(comment.author_user, comment.author_agent),
+      created_at: iso(comment.inserted_at)
+    }
+
+    if comment.parent_id do
+      base
+    else
+      Map.merge(base, %{
+        status: comment.status,
+        anchor: anchor(comment),
+        resolved_by: author(comment.resolved_by_user, comment.resolved_by_agent),
+        resolved_at: iso(comment.resolved_at),
+        replies: replies(comment)
+      })
+    end
+  end
+
+  defp anchor(%{anchor_selector: nil, anchor_quote: nil}), do: nil
+
+  defp anchor(comment) do
+    %{
+      selector: comment.anchor_selector,
+      quote: comment.anchor_quote,
+      version: comment.anchor_version_number
+    }
+  end
+
+  defp replies(%{replies: replies}) when is_list(replies), do: Enum.map(replies, &comment/1)
+  defp replies(_comment), do: []
+
   def folder(folder, paths \\ %{}) do
     %{id: folder.id, name: folder.name, parent_id: folder.parent_id, path: paths[folder.id]}
   end

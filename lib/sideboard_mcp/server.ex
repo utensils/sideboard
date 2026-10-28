@@ -9,7 +9,7 @@ defmodule SideboardMCP.Server do
   use Anubis.Server,
     name: "sideboard",
     version: "0.1.0",
-    capabilities: [:tools]
+    capabilities: [:tools, :resources, :prompts]
 
   component SideboardMCP.Tools.Whoami, name: "whoami"
   component SideboardMCP.Tools.SearchArtifacts, name: "search_artifacts"
@@ -22,6 +22,14 @@ defmodule SideboardMCP.Server do
   component SideboardMCP.Tools.UpdateArtifactMetadata, name: "update_artifact_metadata"
   component SideboardMCP.Tools.ListVersions, name: "list_versions"
   component SideboardMCP.Tools.RestoreVersion, name: "restore_version"
+  component SideboardMCP.Tools.ListComments, name: "list_comments"
+  component SideboardMCP.Tools.AddComment, name: "add_comment"
+  component SideboardMCP.Tools.ReplyToComment, name: "reply_to_comment"
+  component SideboardMCP.Tools.ResolveComment, name: "resolve_comment"
+  component SideboardMCP.Tools.GetDesignGuide, name: "get_design_guide"
+  component SideboardMCP.Tools.GetTheme, name: "get_theme"
+  component SideboardMCP.Resources.DesignGuide
+  component SideboardMCP.Prompts.DesignGuide, name: "design_guide"
 
   @impl true
   def init(client_info, frame), do: {:ok, assign(frame, :client_info, client_info)}
