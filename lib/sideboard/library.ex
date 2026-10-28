@@ -28,6 +28,7 @@ defmodule Sideboard.Library do
     :source,
     :restored_from_number,
     :author_user_id,
+    :author_agent_id,
     :inserted_at
   ]
 
@@ -336,7 +337,8 @@ defmodule Sideboard.Library do
       org_id: artifact.org_id,
       artifact_id: artifact.id,
       number: number,
-      author_user_id: user_id(scope)
+      author_user_id: user_id(scope),
+      author_agent_id: agent_id(scope)
     }
     |> Version.changeset(attrs)
     |> Repo.insert()
@@ -400,7 +402,7 @@ defmodule Sideboard.Library do
         where: v.number > ^Keyword.get(opts, :after, 0),
         order_by: [desc: v.number],
         select: struct(v, ^@version_summary_fields),
-        preload: [:author_user]
+        preload: [:author_user, author_agent: :user]
       )
       |> Repo.all()
     else
@@ -421,7 +423,7 @@ defmodule Sideboard.Library do
           join: a in Artifact,
           on: a.id == v.artifact_id,
           where: v.artifact_id == ^artifact_id and v.org_id == ^org_id and a.org_id == ^org_id,
-          preload: [:author_user]
+          preload: [:author_user, author_agent: :user]
 
       query =
         case number do
@@ -499,6 +501,9 @@ defmodule Sideboard.Library do
 
   defp user_id(%Scope{user: %{id: id}}), do: id
   defp user_id(_scope), do: nil
+
+  defp agent_id(%Scope{agent: %{id: id}}), do: id
+  defp agent_id(_scope), do: nil
 
   defp stringify(attrs), do: Map.new(attrs, fn {k, v} -> {to_string(k), v} end)
 end
