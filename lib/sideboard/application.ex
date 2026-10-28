@@ -12,8 +12,9 @@ defmodule Sideboard.Application do
       Sideboard.Repo,
       {DNSCluster, query: Application.get_env(:sideboard, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Sideboard.PubSub},
-      # Start a worker by calling: Sideboard.Worker.start_link(arg)
-      # {Sideboard.Worker, arg},
+      # Mounted in the router at /mcp. `start: true` because anubis otherwise
+      # skips the transport when Phoenix isn't serving (tests, releases' eval).
+      {SideboardMCP.Server, transport: {:streamable_http, start: true}},
       # Start to serve requests, typically the last entry
       SideboardWeb.Endpoint
     ]

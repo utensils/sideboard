@@ -24,6 +24,7 @@ defmodule Sideboard.Library.Version do
 
     belongs_to :artifact, Sideboard.Library.Artifact
     belongs_to :author_user, Sideboard.Accounts.User
+    belongs_to :author_agent, Sideboard.Agents.Agent
 
     timestamps(type: :utc_datetime, updated_at: false)
   end

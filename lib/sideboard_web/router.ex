@@ -23,10 +23,17 @@ defmodule SideboardWeb.Router do
     get "/", PageController, :home
   end
 
-  # Other scopes may use custom stacks.
-  # scope "/api", SideboardWeb do
-  #   pipe_through :api
-  # end
+  # No session, CSRF or browser headers: MCP clients authenticate with bearer
+  # tokens only.
+  pipeline :mcp do
+    plug SideboardWeb.Plugs.McpOriginCheck
+    plug SideboardWeb.Plugs.McpBearerAuth
+  end
+
+  scope "/mcp" do
+    pipe_through :mcp
+    forward "/", Anubis.Server.Transport.StreamableHTTP.Plug, server: SideboardMCP.Server
+  end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:sideboard, :dev_routes) do
