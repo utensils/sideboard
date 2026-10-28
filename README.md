@@ -25,6 +25,24 @@ GitHub and Google sign-in need OAuth app credentials in the environment:
 `GOOGLE_CLIENT_SECRET`. Callback URLs are `/auth/github/callback` and
 `/auth/google/callback`.
 
+## Connecting an agent
+
+Agents use Sideboard through its MCP server at `/mcp` (Streamable HTTP). It
+serves both the stateless 2026-07-28 protocol and the earlier session-based
+ones.
+
+1. In a workspace, open **API tokens** from the workspace menu
+   (`/o/<workspace>/tokens`), pick scopes and create a token.
+2. Add the server to your client, for example Claude Code:
+
+   ```sh
+   claude mcp add --transport http sideboard http://localhost:4000/mcp \
+     --header "Authorization: Bearer sb_pat_..."
+   ```
+
+A token acts as you in that one workspace, limited to its scopes and to your
+role. OAuth sign-in for MCP clients is coming next.
+
 ## Checks
 
 ```sh
