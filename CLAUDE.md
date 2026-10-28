@@ -93,6 +93,32 @@ we have settled on. Phoenix/Elixir coding guidelines from the generator are in
   stored. The parent trusts messages by `event.source` (the frame's origin is
   the opaque `"null"`), sends only harmless data down with target `"*"`.
 
+## MCP
+
+- `SideboardMCP.Server` (anubis_mcp) is mounted at `/mcp` behind
+  `McpOriginCheck` (no `Origin` or the app origin only) and `McpBearerAuth`.
+  The `:mcp` pipeline has no session, CSRF or browser headers; keep it that way.
+- Don't use anubis's component `:scopes` option or its auth config: we
+  authenticate in our plug, so anubis sees no claims. Every tool starts with
+  `SideboardMCP.Reply.authorized(frame, action, fn scope -> ... end)`.
+- Tool arguments arrive validated with **atom keys** (nested ones too).
+- Results go through `SideboardMCP.Reply` (`structuredContent` plus a JSON text
+  mirror; failures set `isError` with an `error` code) and records through
+  `SideboardMCP.Present`. Don't declare `output_schema`.
+- Writes report outcomes with `Reply.write_result/3`, which turns conflicts
+  into `version_conflict` (with `changes_since` and `diff_summary`) and failed
+  edits into `edit_failed`. Content changes go through `Library`'s locked
+  `write_version` path; never read-modify-write outside it.
+- Personal API tokens (`sb_pat_…`) are stored as SHA-256 hashes, bound to one
+  org, and resolve the owner's role from the *current* membership on every
+  request. Each token has its own `Agent`; `Sideboard.Agents.label/1` is the
+  one place that formats "Claude (Sean's)".
+- MCP tests can't be `async`: tool handlers run in anubis-supervised
+  processes outside the test's `$callers`, so the sandbox must be shared. Use
+  `SideboardMCP.TestClient`.
+- The design guide lives in `priv/design_guide.md` and must only reference
+  theme tokens that `Sideboard.Themes` defines (a test checks this).
+
 ## UI
 
 - daisyUI components and themes are used throughout (this overrides the
