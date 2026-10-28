@@ -24,6 +24,10 @@ config :sideboard,
   ecto_repos: [Sideboard.Repo],
   generators: [timestamp_type: :utc_datetime]
 
+# Artifacts are served from this host (see SideboardWeb.UserContent).
+# *.localhost resolves to loopback without any /etc/hosts changes.
+config :sideboard, :usercontent_host, "usercontent.localhost"
+
 # Configure the endpoint
 config :sideboard, SideboardWeb.Endpoint,
   url: [host: "localhost"],

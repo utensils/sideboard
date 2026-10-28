@@ -20,7 +20,9 @@ config :sideboard, SideboardWeb.Endpoint,
   # Binding to loopback ipv4 address prevents access from other machines.
   # Change to `ip: {0, 0, 0, 0}` to allow access from other machines.
   http: [ip: {127, 0, 0, 1}],
-  check_origin: false,
+  # Only the app host may open LiveView sockets; artifacts (opaque "null"
+  # origin, or usercontent.localhost) are refused.
+  check_origin: ["//localhost", "//127.0.0.1"],
   code_reloader: true,
   debug_errors: true,
   secret_key_base: "Cr8O8deSuJxYpLvQaA2qGIwvf8ZjJoy3sbCOBTV89yN+4JK/B72pglAF2lc5IB0W",
