@@ -791,10 +791,14 @@ defmodule SideboardWeb.ArtifactLive.Show do
     )
   end
 
+  # A fresh input id each time makes LiveView replace the textarea, which
+  # clears what the person typed after they post.
   defp reset_comment_forms(socket) do
+    n = System.unique_integer([:positive])
+
     assign(socket,
-      comment_form: to_form(%{"body" => ""}, as: :comment),
-      reply_form: to_form(%{"body" => ""}, as: :reply)
+      comment_form: to_form(%{"body" => ""}, as: :comment, id: "comment-#{n}"),
+      reply_form: to_form(%{"body" => ""}, as: :reply, id: "reply-#{n}")
     )
   end
 
