@@ -10,7 +10,7 @@ defmodule SideboardMCP.Tools.ListComments do
     type: :tool,
     annotations: %{"readOnlyHint" => true, "openWorldHint" => false}
 
-  alias Sideboard.{Discussions, Library}
+  alias Sideboard.{AgentPresence, Discussions, Library}
   alias SideboardMCP.{Present, Reply}
 
   schema do
@@ -35,6 +35,8 @@ defmodule SideboardMCP.Tools.ListComments do
 
       case Library.get_artifact(scope, params.artifact_id) do
         {:ok, artifact} ->
+          AgentPresence.touch(scope, artifact.id, :reading)
+
           threads = Discussions.list_comments(scope, artifact.id, status: status)
 
           Reply.ok(frame, %{

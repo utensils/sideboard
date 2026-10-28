@@ -13,6 +13,7 @@ defmodule Sideboard.Application do
       {DNSCluster, query: Application.get_env(:sideboard, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Sideboard.PubSub},
       SideboardWeb.Presence,
+      Sideboard.AgentPresence,
       # Mounted in the router at /mcp. `start: true` because anubis otherwise
       # skips the transport when Phoenix isn't serving (tests, releases' eval).
       {SideboardMCP.Server, transport: {:streamable_http, start: true}},

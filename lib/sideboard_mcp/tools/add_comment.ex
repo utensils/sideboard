@@ -11,7 +11,7 @@ defmodule SideboardMCP.Tools.AddComment do
     type: :tool,
     annotations: %{"readOnlyHint" => false, "destructiveHint" => false, "openWorldHint" => false}
 
-  alias Sideboard.Discussions
+  alias Sideboard.{AgentPresence, Discussions}
   alias SideboardMCP.{Present, Reply}
 
   schema do
@@ -28,8 +28,12 @@ defmodule SideboardMCP.Tools.AddComment do
   def execute(params, frame) do
     Reply.authorized(frame, required_action(), fn scope ->
       case Discussions.add_comment(scope, params.artifact_id, params) do
-        {:ok, comment} -> Reply.ok(frame, %{comment: Present.comment(comment)})
-        {:error, reason} -> Reply.error(frame, reason, "artifact")
+        {:ok, comment} ->
+          AgentPresence.touch(scope, comment.artifact_id, :commenting)
+          Reply.ok(frame, %{comment: Present.comment(comment)})
+
+        {:error, reason} ->
+          Reply.error(frame, reason, "artifact")
       end
     end)
   end

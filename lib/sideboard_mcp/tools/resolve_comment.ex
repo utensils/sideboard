@@ -9,7 +9,7 @@ defmodule SideboardMCP.Tools.ResolveComment do
     type: :tool,
     annotations: %{"readOnlyHint" => false, "destructiveHint" => false, "openWorldHint" => false}
 
-  alias Sideboard.Discussions
+  alias Sideboard.{AgentPresence, Discussions}
   alias SideboardMCP.{Present, Reply}
 
   schema do
@@ -23,8 +23,12 @@ defmodule SideboardMCP.Tools.ResolveComment do
   def execute(params, frame) do
     Reply.authorized(frame, required_action(), fn scope ->
       case Discussions.resolve_comment(scope, params.comment_id) do
-        {:ok, thread} -> Reply.ok(frame, %{thread: Present.comment(thread)})
-        {:error, reason} -> Reply.error(frame, reason, "comment")
+        {:ok, thread} ->
+          AgentPresence.touch(scope, thread.artifact_id, :commenting)
+          Reply.ok(frame, %{thread: Present.comment(thread)})
+
+        {:error, reason} ->
+          Reply.error(frame, reason, "comment")
       end
     end)
   end

@@ -78,6 +78,7 @@ defmodule SideboardMCP.Reply do
   """
   def write_result(frame, {:ok, artifact}, _artifact_id) do
     scope = scope(frame)
+    Sideboard.AgentPresence.touch(scope, artifact.id, :editing)
     artifact = Sideboard.Repo.preload(artifact, :tags)
 
     ok(frame, %{
