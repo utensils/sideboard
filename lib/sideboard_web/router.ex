@@ -35,6 +35,30 @@ defmodule SideboardWeb.Router do
     forward "/", Anubis.Server.Transport.StreamableHTTP.Plug, server: SideboardMCP.Server
   end
 
+  # OAuth discovery and token endpoints: no session or CSRF (clients are
+  # public and send everything in the request), open CORS for browser clients.
+  pipeline :oauth_api do
+    plug SideboardWeb.Plugs.Cors
+  end
+
+  scope "/.well-known", SideboardWeb do
+    pipe_through :oauth_api
+
+    get "/oauth-protected-resource", OAuthMetadataController, :protected_resource
+    get "/oauth-protected-resource/mcp", OAuthMetadataController, :protected_resource
+    get "/oauth-authorization-server", OAuthMetadataController, :authorization_server
+    options "/*path", OAuthMetadataController, :protected_resource
+  end
+
+  scope "/oauth", SideboardWeb do
+    pipe_through :oauth_api
+
+    post "/token", OAuthController, :token
+    post "/revoke", OAuthController, :revoke
+    post "/register", OAuthController, :register
+    options "/*path", OAuthController, :token
+  end
+
   # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:sideboard, :dev_routes) do
     # If you want to use the LiveDashboard in production, you should put
@@ -64,6 +88,9 @@ defmodule SideboardWeb.Router do
     end
 
     post "/users/update-password", UserSessionController, :update_password
+
+    get "/oauth/authorize", OAuthAuthorizeController, :show
+    post "/oauth/authorize", OAuthAuthorizeController, :create
   end
 
   scope "/", SideboardWeb do

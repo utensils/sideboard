@@ -1,0 +1,72 @@
+<Layouts.app flash={@flash} current_scope={@current_scope}>
+  <form
+    method="post"
+    action={~p"/oauth/authorize"}
+    id="consent-form"
+    class="card bg-base-100 border border-base-300"
+  >
+    <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
+    <input :for={{name, value} <- @oauth_params} type="hidden" name={name} value={value} />
+
+    <div class="card-body gap-4">
+      <div>
+        <h1 class="card-title text-xl" id="client-name">
+          Connect {@client.client_name} to Sideboard?
+        </h1>
+        <p :if={@verified_host} class="text-sm mt-1" id="client-host">
+          Identified by <span class="font-mono font-semibold">{@verified_host}</span>
+        </p>
+        <p :if={!@verified_host} class="text-sm mt-1 text-warning" id="client-unverified">
+          This app registered itself, so Sideboard can't confirm its name.
+        </p>
+      </div>
+
+      <div class="text-sm" id="redirect-host">
+        After you decide, you'll be sent to <span class="font-mono font-semibold">{@redirect_host}</span>.
+      </div>
+
+      <div :if={@loopback} role="alert" class="alert alert-warning text-sm" id="loopback-warning">
+        <.icon name="hero-exclamation-triangle" class="size-5" />
+        <span>
+          This app runs on your own computer. Only continue if you just started connecting it yourself.
+        </span>
+      </div>
+
+      <fieldset class="fieldset">
+        <legend class="label">Workspace</legend>
+        <select name="org_id" class="select w-full" id="org-select">
+          <option
+            :for={{org, role} <- @orgs}
+            value={org.id}
+            selected={org.id == @selected_org_id}
+          >
+            {org.name} ({role})
+          </option>
+        </select>
+        <p class="text-xs text-base-content/70">
+          The app can only reach this workspace, and never more than your role there allows.
+        </p>
+      </fieldset>
+
+      <fieldset class="fieldset">
+        <legend class="label">It will be able to</legend>
+        <label :for={scope <- @request.scopes} class="label gap-2 text-base-content">
+          <input
+            type="checkbox"
+            name="approved_scopes[]"
+            value={scope}
+            checked
+            class="checkbox checkbox-sm"
+          />
+          <span>{scope_description(scope)}</span>
+          <span class="font-mono text-xs text-base-content/60">{scope}</span>
+        </label>
+      </fieldset>
+
+      <div class="card-actions justify-end">
+        <button type="submit" name="decision" value="deny" class="btn btn-ghost" id="deny">Cancel</button>
+        <button type="submit" name="decision" value="allow" class="btn btn-primary" id="allow">Allow</button>
+      </div>
+    </div>
+  </form>
+</Layouts.app>
