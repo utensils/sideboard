@@ -21,9 +21,12 @@ defmodule SideboardMCP.Tools.SearchArtifacts do
     field :limit, :integer, description: "Maximum results, 1-50 (default 20)"
   end
 
+  @doc "The `Sideboard.Policy` action this tool needs."
+  def required_action, do: :read
+
   @impl true
   def execute(params, frame) do
-    Reply.authorized(frame, :read, fn scope ->
+    Reply.authorized(frame, required_action(), fn scope ->
       opts = [folder_id: params[:folder_id], tags: params[:tags], limit: params[:limit] || 20]
       hits = Library.search_artifacts(scope, params[:query] || "", opts)
 

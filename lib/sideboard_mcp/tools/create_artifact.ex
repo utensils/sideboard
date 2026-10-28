@@ -25,9 +25,12 @@ defmodule SideboardMCP.Tools.CreateArtifact do
     field :change_summary, :string, description: "What this first version contains"
   end
 
+  @doc "The `Sideboard.Policy` action this tool needs."
+  def required_action, do: :write
+
   @impl true
   def execute(params, frame) do
-    Reply.authorized(frame, :write, fn scope ->
+    Reply.authorized(frame, required_action(), fn scope ->
       result = Library.create_artifact(scope, Map.put(params, :source, :mcp))
       Reply.write_result(frame, result, nil)
     end)

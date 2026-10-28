@@ -16,9 +16,12 @@ defmodule SideboardMCP.Tools.ResolveComment do
     field :comment_id, :integer, required: true, description: "The thread (or any reply in it)"
   end
 
+  @doc "The `Sideboard.Policy` action this tool needs."
+  def required_action, do: :comment
+
   @impl true
   def execute(params, frame) do
-    Reply.authorized(frame, :comment, fn scope ->
+    Reply.authorized(frame, required_action(), fn scope ->
       case Discussions.resolve_comment(scope, params.comment_id) do
         {:ok, thread} -> Reply.ok(frame, %{thread: Present.comment(thread)})
         {:error, reason} -> Reply.error(frame, reason, "comment")

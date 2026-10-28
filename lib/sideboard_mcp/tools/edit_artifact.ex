@@ -34,9 +34,12 @@ defmodule SideboardMCP.Tools.EditArtifact do
     field :change_summary, :string, description: "What you changed and why, in a sentence"
   end
 
+  @doc "The `Sideboard.Policy` action this tool needs."
+  def required_action, do: :write
+
   @impl true
   def execute(params, frame) do
-    Reply.authorized(frame, :write, fn scope ->
+    Reply.authorized(frame, required_action(), fn scope ->
       result =
         Library.edit_artifact(scope, params.artifact_id, params.base_version, params.edits, %{
           change_summary: params[:change_summary],

@@ -14,4 +14,16 @@ defmodule SideboardMCP do
   """
   def resource_metadata_url,
     do: SideboardWeb.Endpoint.url() <> "/.well-known/oauth-protected-resource/mcp"
+
+  @doc """
+  The `Sideboard.Policy` action the named tool needs, `nil` if any token may
+  call it, or `:unknown` for a name that isn't a tool. Each tool declares its
+  action in `required_action/0`, which it also authorizes with.
+  """
+  def tool_action(name) do
+    case Enum.find(SideboardMCP.Server.__components__(:tool), &(&1.name == name)) do
+      nil -> :unknown
+      tool -> tool.handler.required_action()
+    end
+  end
 end

@@ -21,9 +21,12 @@ defmodule SideboardMCP.Tools.ListComments do
       description: "Which threads to return (default open)"
   end
 
+  @doc "The `Sideboard.Policy` action this tool needs."
+  def required_action, do: :read
+
   @impl true
   def execute(params, frame) do
-    Reply.authorized(frame, :read, fn scope ->
+    Reply.authorized(frame, required_action(), fn scope ->
       status =
         case params[:status] || "open" do
           "all" -> nil

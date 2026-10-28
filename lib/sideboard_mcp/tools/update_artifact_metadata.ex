@@ -25,9 +25,12 @@ defmodule SideboardMCP.Tools.UpdateArtifactMetadata do
     field :tags, {:list, :string}, description: "The complete new list of tag names"
   end
 
+  @doc "The `Sideboard.Policy` action this tool needs."
+  def required_action, do: :write
+
   @impl true
   def execute(params, frame) do
-    Reply.authorized(frame, :write, fn scope ->
+    Reply.authorized(frame, required_action(), fn scope ->
       attrs =
         params
         |> Map.take([:title, :description, :folder_id, :tags])

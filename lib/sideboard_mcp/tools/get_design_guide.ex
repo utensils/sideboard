@@ -16,9 +16,12 @@ defmodule SideboardMCP.Tools.GetDesignGuide do
   schema do
   end
 
+  @doc "The `Sideboard.Policy` action this tool needs."
+  def required_action, do: :read
+
   @impl true
   def execute(_params, frame) do
-    Reply.authorized(frame, :read, fn _scope ->
+    Reply.authorized(frame, required_action(), fn _scope ->
       Reply.ok(
         frame,
         %{uri: DesignGuide.uri(), markdown: DesignGuide.markdown()},
