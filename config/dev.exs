@@ -5,7 +5,8 @@ config :sideboard, Sideboard.Repo,
   username: "postgres",
   password: "postgres",
   hostname: "localhost",
-  database: "sideboard_dev",
+  # `make setup` gives each worktree its own database through .env.
+  database: System.get_env("SIDEBOARD_DEV_DATABASE", "sideboard_dev"),
   stacktrace: true,
   show_sensitive_data_on_connection_error: true,
   pool_size: 10

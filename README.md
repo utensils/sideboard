@@ -20,6 +20,21 @@ which resolves to your machine without editing `/etc/hosts`. Open the app at
 `localhost` (not `127.0.0.1`), because artifacts only allow that origin to
 frame them.
 
+### Worktrees
+
+To run several branches side by side, use the Makefile instead:
+
+```sh
+make setup            # own dev/test databases for this branch, deps, migrate, seed
+make run              # https://<branch>.sideboard.localhost via portless
+make teardown         # drop this branch's databases and portless routes
+```
+
+`make setup` writes the database names to a git-ignored `.env`, which
+`mise` loads, so `mix test` and `iex -S mix` in that worktree use them too.
+`make run` also routes `usercontent.<branch>.sideboard.localhost` to the same
+server for artifacts. `make help` lists the overrides.
+
 GitHub and Google sign-in need OAuth app credentials in the environment:
 `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`,
 `GOOGLE_CLIENT_SECRET`. Callback URLs are `/auth/github/callback` and

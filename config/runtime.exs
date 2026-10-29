@@ -38,6 +38,19 @@ if config_env() == :dev do
         ~r"lib/sideboard_web/(controllers|live|components)/.*\.(ex|heex)$"E
       ]
     ]
+
+  # Under `make run`, portless serves the app at PORTLESS_URL and routes
+  # usercontent.<that host> to the same port. Generated URLs, the socket's
+  # origin check and the artifact origin all have to follow it.
+  if portless_url = System.get_env("PORTLESS_URL") do
+    %URI{scheme: scheme, host: host, port: port} = URI.parse(portless_url)
+
+    config :sideboard, SideboardWeb.Endpoint,
+      url: [scheme: scheme, host: host, port: port],
+      check_origin: ["//#{host}"]
+
+    config :sideboard, :usercontent_host, "usercontent.#{host}"
+  end
 end
 
 config :ueberauth, Ueberauth.Strategy.Github.OAuth,
