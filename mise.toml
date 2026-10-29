@@ -4,3 +4,10 @@ elixir = "1.20.4-otp-29"
 # Only for `npm ci` of the editor packages; esbuild and tailwind stay on
 # their Elixir wrappers.
 node = "24.22.1"
+# Serves `make run` on a named https://….localhost URL per worktree.
+"npm:portless" = "0.15.8"
+
+[env]
+# Written by `make setup`: this worktree's dev and test database names.
+# A missing file is ignored, so CI is unaffected.
+_.file = ".env"
