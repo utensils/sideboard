@@ -141,8 +141,10 @@ we have settled on. Phoenix/Elixir coding guidelines from the generator are in
 - Fly.io: `fly.toml`, release command `/app/bin/migrate`, health check
   `/healthz` (`SideboardWeb.Plugs.Health`, right after
   `UserContentDispatch`, excluded from `force_ssl`). `rel/env.sh.eex`
-  clusters machines over Fly's private network so Presence spans them. Both
-  `PHX_HOST` and `USERCONTENT_HOST` need `fly certs add`.
+  clusters machines over Fly's private network so Presence spans them.
+  `USERCONTENT_HOST` (and `PHX_HOST`, unless it's `*.fly.dev`) needs
+  `fly certs add`. Two hostnames, one machine. While we build and test, keep
+  it to a single 512 MB machine that scales to zero (`fly deploy --ha=false`).
 
 ## MCP
 
