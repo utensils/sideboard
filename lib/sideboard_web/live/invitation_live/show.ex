@@ -7,22 +7,27 @@ defmodule SideboardWeb.InvitationLive.Show do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <div :if={@invitation} class="card bg-base-100 border border-base-300">
-        <div class="card-body">
-          <h1 class="card-title">Join {@invitation.org.name}</h1>
-          <p class="text-base-content/70">
-            You were invited as <span class="badge badge-ghost">{@invitation.role}</span>
-          </p>
-          <div class="card-actions justify-end">
-            <.button id="accept-invitation" phx-click="accept" class="btn btn-primary">
-              Accept invitation
-            </.button>
-          </div>
-        </div>
+      <div :if={@invitation} class="sb-card rounded-3xl p-8 text-center space-y-4">
+        <span class="mx-auto grid place-items-center size-14 rounded-2xl bg-[#0ea5a4] text-white font-display text-2xl font-bold">
+          {@invitation.org.name |> String.first() |> String.upcase()}
+        </span>
+        <h1 class="font-display text-3xl font-bold tracking-tight">
+          Join {@invitation.org.name}
+        </h1>
+        <p class="text-base-content/65">
+          You were invited as
+          <span class="rounded-full bg-primary/10 text-primary px-2 py-0.5 text-sm font-semibold">
+            {@invitation.role}
+          </span>
+        </p>
+        <.button id="accept-invitation" phx-click="accept" class="btn btn-primary">
+          Accept invitation
+        </.button>
       </div>
-      <div :if={!@invitation} class="alert alert-warning">
-        <.icon name="hero-exclamation-triangle" class="size-5" />
-        This invitation is invalid or has expired.
+      <div :if={!@invitation} class="sb-card p-8 text-center space-y-2">
+        <.icon name="hero-exclamation-triangle" class="size-8 text-warning" />
+        <p class="font-semibold">This invitation is invalid or has expired.</p>
+        <p class="text-sm text-base-content/65">Ask a workspace admin to send a new one.</p>
       </div>
     </Layouts.app>
     """

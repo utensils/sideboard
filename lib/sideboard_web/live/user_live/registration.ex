@@ -7,38 +7,40 @@ defmodule SideboardWeb.UserLive.Registration do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <div class="mx-auto max-w-sm">
-        <div class="text-center">
-          <.header>
-            Register for an account
-            <:subtitle>
-              Already registered?
-              <.link navigate={~p"/users/log-in"} class="font-semibold text-brand hover:underline">
-                Log in
-              </.link>
-              to your account now.
-            </:subtitle>
-          </.header>
-        </div>
-
-        <.form for={@form} id="registration_form" phx-submit="save" phx-change="validate">
-          <.input
-            field={@form[:email]}
-            type="email"
-            label="Email"
-            autocomplete="username"
-            spellcheck="false"
-            required
-            phx-mounted={JS.focus()}
-          />
-
-          <.button phx-disable-with="Creating account..." class="btn btn-primary w-full">
-            Create an account
-          </.button>
-        </.form>
+    <Layouts.auth flash={@flash} current_scope={@current_scope}>
+      <div class="space-y-2">
+        <p class="text-sm font-semibold text-primary">Register</p>
+        <h1 class="font-display text-4xl font-bold tracking-tight">Create your account</h1>
+        <p class="text-base-content/65">
+          You'll get a personal workspace right away. Invite your team whenever you're ready.
+        </p>
       </div>
-    </Layouts.app>
+
+      <Layouts.social_logins />
+      <div class="divider text-xs text-base-content/60 my-0">or with email</div>
+
+      <.form for={@form} id="registration_form" phx-submit="save" phx-change="validate">
+        <.input
+          field={@form[:email]}
+          type="email"
+          label="Email"
+          placeholder="you@company.com"
+          autocomplete="username"
+          spellcheck="false"
+          required
+          phx-mounted={JS.focus()}
+        />
+
+        <.button phx-disable-with="Creating account..." class="btn btn-primary w-full">
+          Create an account
+        </.button>
+      </.form>
+
+      <p class="text-sm text-center text-base-content/65">
+        Already have an account?
+        <.link navigate={~p"/users/log-in"} class="link link-primary font-semibold">Log in</.link>
+      </p>
+    </Layouts.auth>
     """
   end
 

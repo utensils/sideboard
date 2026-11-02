@@ -14,28 +14,39 @@ defmodule SideboardWeb.ShareLive.Show do
   @impl true
   def render(assigns) do
     ~H"""
-    <main class="min-h-screen flex flex-col">
-      <header class="navbar bg-base-100 border-b border-base-300 px-4 sm:px-6 gap-3">
+    <main class="min-h-screen flex flex-col bg-base-200">
+      <header class="flex items-center gap-4 px-4 sm:px-6 py-3 bg-base-100 border-b border-base-300">
         <div class="flex-1 min-w-0">
-          <h1 id="shared-title" class="font-semibold truncate">{@artifact && @artifact.title}</h1>
-          <p :if={@artifact && @artifact.description} class="text-sm text-base-content/70 truncate">
+          <h1 id="shared-title" class="font-display text-lg font-bold truncate">
+            {@artifact && @artifact.title}
+          </h1>
+          <p :if={@artifact && @artifact.description} class="text-sm text-base-content/65 truncate">
             {@artifact.description}
           </p>
         </div>
-        <span class="text-xs text-base-content/60">Shared with Sideboard</span>
+        <.link
+          navigate={~p"/"}
+          class="flex items-center gap-2 rounded-full border border-base-300 pl-1.5 pr-3 py-1 text-xs font-semibold text-base-content/70 hover:text-base-content"
+        >
+          <.logo class="size-5" /> Shared with Sideboard
+        </.link>
       </header>
 
-      <div :if={@artifact} class="flex-1 p-2 sm:p-4">
+      <div :if={@artifact} class="flex-1 p-3 sm:p-6">
         <.artifact_frame
           id="artifact-frame"
           src={@frame_url}
           title={@artifact.title}
-          class="h-[calc(100vh-6rem)] rounded-box border border-base-300 overflow-hidden"
+          class="mx-auto max-w-6xl h-[calc(100dvh-7.5rem)] rounded-box border border-base-300 overflow-hidden shadow-[0_18px_40px_-24px_rgb(25_26_44/0.3)]"
         />
       </div>
 
       <div :if={!@artifact} id="share-gone" class="flex-1 grid place-items-center p-8 text-center">
-        <p class="text-base-content/70">This link isn't shared anymore.</p>
+        <div class="space-y-3">
+          <.icon name="hero-link-slash" class="size-10 text-base-content/40" />
+          <p class="font-display text-xl font-semibold">This link isn't shared anymore.</p>
+          <p class="text-sm text-base-content/65">Ask whoever sent it for a new one.</p>
+        </div>
       </div>
     </main>
     """

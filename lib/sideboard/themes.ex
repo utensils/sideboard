@@ -16,51 +16,57 @@ defmodule Sideboard.Themes do
   alias Sideboard.{Policy, Repo}
   alias Sideboard.Themes.Theme
 
+  # The Sunroom palette, matching the app: cobalt primary, tangerine accent
+  # (the color the app uses for agents), friendly and bright. Text colors
+  # keep at least 4.5:1 against bg and surface.
   @light %{
     "--sb-color-bg" => "#ffffff",
-    "--sb-color-surface" => "#f7f7f8",
-    "--sb-color-text" => "#1f2328",
-    "--sb-color-muted" => "#5f6670",
-    "--sb-color-border" => "#e3e5e8",
-    "--sb-color-primary" => "#4f46e5",
+    "--sb-color-surface" => "#f6f6fa",
+    "--sb-color-text" => "#191a2c",
+    "--sb-color-muted" => "#5e6078",
+    "--sb-color-border" => "#e5e5ee",
+    "--sb-color-primary" => "#4a55f5",
     "--sb-color-primary-contrast" => "#ffffff",
-    "--sb-color-accent" => "#0891b2",
-    "--sb-color-success" => "#15803d",
+    "--sb-color-accent" => "#c2560c",
+    "--sb-color-success" => "#0e7a3d",
     "--sb-color-warning" => "#b45309",
-    "--sb-color-danger" => "#b91c1c",
-    "--sb-chart-1" => "#4f46e5",
-    "--sb-chart-2" => "#0891b2",
-    "--sb-chart-3" => "#d97706",
-    "--sb-chart-4" => "#db2777",
-    "--sb-chart-5" => "#16a34a"
+    "--sb-color-danger" => "#c42b31",
+    "--sb-chart-1" => "#4a55f5",
+    "--sb-chart-2" => "#f2711c",
+    "--sb-chart-3" => "#0ea5a4",
+    "--sb-chart-4" => "#e8a100",
+    "--sb-chart-5" => "#db2777"
   }
 
   @dark %{
-    "--sb-color-bg" => "#15171a",
-    "--sb-color-surface" => "#1d2024",
-    "--sb-color-text" => "#e6e8eb",
-    "--sb-color-muted" => "#9aa1aa",
-    "--sb-color-border" => "#2e3238",
-    "--sb-color-primary" => "#818cf8",
-    "--sb-color-primary-contrast" => "#11131a",
-    "--sb-color-accent" => "#22d3ee",
+    "--sb-color-bg" => "#111118",
+    "--sb-color-surface" => "#1a1a24",
+    "--sb-color-text" => "#ededf5",
+    "--sb-color-muted" => "#a0a0b4",
+    "--sb-color-border" => "#2b2b3a",
+    "--sb-color-primary" => "#8790ff",
+    "--sb-color-primary-contrast" => "#10122e",
+    "--sb-color-accent" => "#ff9a52",
     "--sb-color-success" => "#4ade80",
     "--sb-color-warning" => "#fbbf24",
-    "--sb-color-danger" => "#f87171",
-    "--sb-chart-1" => "#818cf8",
-    "--sb-chart-2" => "#22d3ee",
-    "--sb-chart-3" => "#fbbf24",
-    "--sb-chart-4" => "#f472b6",
-    "--sb-chart-5" => "#4ade80"
+    "--sb-color-danger" => "#ff7a7f",
+    "--sb-chart-1" => "#8790ff",
+    "--sb-chart-2" => "#ff9a52",
+    "--sb-chart-3" => "#2dd4bf",
+    "--sb-chart-4" => "#fbbf24",
+    "--sb-chart-5" => "#f472b6"
   }
 
   @shared %{
     "--sb-font-sans" =>
-      ~s(ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif),
+      ~s("Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif),
+    "--sb-font-display" =>
+      ~s("Bricolage Grotesque", "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif),
     "--sb-font-serif" => ~s(ui-serif, Georgia, Cambria, "Times New Roman", serif),
-    "--sb-font-mono" => ~s(ui-monospace, SFMono-Regular, Menlo, Consolas, monospace),
-    "--sb-radius" => "10px",
-    "--sb-radius-small" => "6px",
+    "--sb-font-mono" =>
+      ~s("JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace),
+    "--sb-radius" => "14px",
+    "--sb-radius-small" => "8px",
     "--sb-space-1" => "4px",
     "--sb-space-2" => "8px",
     "--sb-space-3" => "12px",

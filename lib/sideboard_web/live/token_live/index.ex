@@ -10,7 +10,12 @@ defmodule SideboardWeb.TokenLive.Index do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} user_orgs={@user_orgs}>
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      user_orgs={@user_orgs}
+      active={:tokens}
+    >
       <.header>
         API tokens
         <:subtitle>
@@ -18,19 +23,21 @@ defmodule SideboardWeb.TokenLive.Index do
         </:subtitle>
       </.header>
 
-      <div :if={@new_token} id="new-token" class="alert alert-success flex-col items-stretch gap-3">
-        <p class="font-semibold">
+      <div
+        :if={@new_token}
+        id="new-token"
+        class="rounded-box border border-success/40 bg-success/10 p-5 space-y-3"
+      >
+        <p class="font-semibold flex items-center gap-2">
+          <.icon name="hero-check-circle" class="size-5 text-success" />
           Copy your new token now. You won't be able to see it again.
         </p>
-        <code id="new-token-value" class="block break-all bg-base-100 text-base-content p-3 rounded">
-          {@new_token}
-        </code>
-        <div class="text-sm">
-          <p>Connect Claude Code:</p>
-          <code class="block break-all bg-base-100 text-base-content p-3 rounded mt-1">
-            claude mcp add --transport http sideboard {@mcp_url} --header "Authorization: Bearer {@new_token}"
-          </code>
-        </div>
+        <.copy_command id="new-token-value" command={@new_token} />
+        <p class="text-sm font-semibold">Connect Claude Code:</p>
+        <.copy_command
+          id="new-token-command"
+          command={"claude mcp add --transport http sideboard #{@mcp_url} --header \"Authorization: Bearer #{@new_token}\""}
+        />
       </div>
 
       <.form
@@ -38,10 +45,10 @@ defmodule SideboardWeb.TokenLive.Index do
         id="token-form"
         phx-change="validate"
         phx-submit="create"
-        class="card bg-base-100 border border-base-300"
+        class="sb-card"
       >
-        <div class="card-body gap-2">
-          <h2 class="card-title text-base">New token</h2>
+        <div class="p-6 space-y-2">
+          <h2 class="font-display text-lg font-semibold">New token</h2>
           <.input field={@form[:name]} label="Name" placeholder="e.g. Claude, CI script" />
           <fieldset class="fieldset">
             <legend class="label">Scopes</legend>
@@ -65,22 +72,25 @@ defmodule SideboardWeb.TokenLive.Index do
             label="Expires"
             options={@expiry_options}
           />
-          <div class="card-actions justify-end">
+          <div class="flex justify-end">
             <.button class="btn btn-primary" phx-disable-with="Creating...">Create token</.button>
           </div>
         </div>
       </.form>
 
-      <div class="card bg-base-100 border border-base-300">
-        <div class="card-body">
-          <h2 class="card-title text-base">Your tokens</h2>
+      <div class="sb-card">
+        <div class="p-6 space-y-2">
+          <h2 class="font-display text-lg font-semibold">Your tokens</h2>
           <p :if={@tokens == []} class="text-base-content/70 text-sm" id="no-tokens">
             You have no tokens in this workspace.
           </p>
           <ul :if={@tokens != []} class="divide-y divide-base-300" id="tokens">
             <li :for={token <- @tokens} id={"token-#{token.id}"} class="py-3 flex items-center gap-4">
+              <span class="grid place-items-center size-9 rounded-[10px] bg-base-200 shrink-0">
+                <.icon name="hero-key" class="size-4 text-base-content/70" />
+              </span>
               <div class="flex-1 min-w-0">
-                <p class="font-medium truncate">{token.name}</p>
+                <p class="font-semibold truncate">{token.name}</p>
                 <p class="text-xs text-base-content/60">
                   <span class="font-mono">{token.token_prefix}…</span>
                   · {Enum.join(token.scopes, ", ")} · {if token.last_used_at,

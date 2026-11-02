@@ -6,12 +6,12 @@ defmodule SideboardWeb.UserLive.Confirmation do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <div class="mx-auto max-w-sm">
-        <div class="text-center">
-          <.header>Welcome {@user.email}</.header>
-        </div>
-
+    <Layouts.auth flash={@flash} current_scope={@current_scope}>
+      <div class="space-y-2">
+        <h1 class="font-display text-4xl font-bold tracking-tight">Welcome</h1>
+        <p class="text-base-content/65 break-all">{@user.email}</p>
+      </div>
+      <div>
         <.form
           :if={!@user.confirmed_at}
           for={@form}
@@ -30,7 +30,7 @@ defmodule SideboardWeb.UserLive.Confirmation do
           >
             Confirm and stay logged in
           </.button>
-          <.button phx-disable-with="Confirming..." class="btn btn-primary btn-soft w-full mt-2">
+          <.button phx-disable-with="Confirming..." class="btn btn-ghost w-full mt-2">
             Confirm and log in only this time
           </.button>
         </.form>
@@ -58,17 +58,17 @@ defmodule SideboardWeb.UserLive.Confirmation do
             >
               Keep me logged in on this device
             </.button>
-            <.button phx-disable-with="Logging in..." class="btn btn-primary btn-soft w-full mt-2">
+            <.button phx-disable-with="Logging in..." class="btn btn-ghost w-full mt-2">
               Log me in only this time
             </.button>
           <% end %>
         </.form>
 
-        <p :if={!@user.confirmed_at} class="alert alert-outline mt-8">
+        <p :if={!@user.confirmed_at} class="mt-8 text-sm text-base-content/65">
           Tip: If you prefer passwords, you can enable them in the user settings.
         </p>
       </div>
-    </Layouts.app>
+    </Layouts.auth>
     """
   end
 

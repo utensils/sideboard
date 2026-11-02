@@ -122,15 +122,17 @@ defmodule SideboardWeb.ArtifactComponents do
       )
 
     ~H"""
-    <div class="relative aspect-[16/10] overflow-hidden bg-white" aria-hidden="true">
-      <iframe
-        src={@src}
-        sandbox={@sandbox}
-        referrerpolicy="no-referrer"
-        loading="lazy"
-        tabindex="-1"
-        class="absolute top-0 left-0 w-[400%] h-[400%] origin-top-left scale-25 pointer-events-none border-0"
-      ></iframe>
+    <div class="aspect-[16/10] bg-base-200 px-4 pt-4 overflow-hidden" aria-hidden="true">
+      <div class="relative size-full overflow-hidden rounded-t-lg bg-white ring-1 ring-base-300 transition-transform duration-300 group-hover:-translate-y-0.5">
+        <iframe
+          src={@src}
+          sandbox={@sandbox}
+          referrerpolicy="no-referrer"
+          loading="lazy"
+          tabindex="-1"
+          class="absolute top-0 left-0 w-[400%] h-[400%] origin-top-left scale-25 pointer-events-none border-0"
+        ></iframe>
+      </div>
     </div>
     """
   end
@@ -144,9 +146,9 @@ defmodule SideboardWeb.ArtifactComponents do
       <.link
         :for={tag <- @tags}
         patch={~p"/o/#{@org_slug}?#{[tag: tag.name]}"}
-        class="badge badge-ghost badge-sm"
+        class="rounded-full bg-base-300/60 px-2 py-0.5 text-xs font-medium text-base-content/75 hover:bg-base-300"
       >
-        {tag.name}
+        #{tag.name}
       </.link>
     </div>
     """
@@ -178,7 +180,7 @@ defmodule SideboardWeb.ArtifactComponents do
   def line_diff(assigns) do
     ~H"""
     <div id={@id} class="space-y-3 font-mono text-xs overflow-x-auto">
-      <table :for={hunk <- @hunks} class="w-full border border-base-300 rounded-box">
+      <table :for={hunk <- @hunks} class="w-full border border-base-300 rounded-xl overflow-hidden">
         <tr
           :for={{op, old_no, new_no, text} <- hunk}
           class={[op == :ins && "bg-success/15", op == :del && "bg-error/15"]}
