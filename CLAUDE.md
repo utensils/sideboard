@@ -24,6 +24,9 @@ we have settled on. Phoenix/Elixir coding guidelines from the generator are in
   bumps `mix.exs` (release type `elixir`).
 - release-please PRs opened with the default `GITHUB_TOKEN` do not trigger CI.
   If we want CI on release PRs, switch the workflow to a PAT or GitHub App token.
+- Merging a release-please PR deploys to Fly: the `deploy` job in
+  `release-please.yml` runs when `release_created` is true (not `on: release`,
+  which `GITHUB_TOKEN`-created releases don't trigger). Needs `FLY_API_TOKEN`.
 
 ## Credo
 

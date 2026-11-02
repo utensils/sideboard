@@ -103,6 +103,11 @@ Deploy the first time with `fly deploy --ha=false`, or Fly creates two
 machines. `fly deploy` runs migrations before starting the new version;
 `/healthz` reports whether the database answers.
 
+Merging a release-please PR deploys the release: the `release-please`
+workflow runs `flyctl deploy` from the new tag. It needs a `FLY_API_TOKEN`
+secret (`fly tokens create deploy`) in the repository or its `production`
+environment.
+
 Production email isn't configured yet, so magic-link sign-in won't send.
 Use GitHub or Google sign-in until a Swoosh adapter is set up.
 
