@@ -88,12 +88,28 @@ you approved and to your role.
 
 ## Deploying to Fly.io
 
-`fly.toml` describes the app. It needs Postgres (`DATABASE_URL`), a
-`SECRET_KEY_BASE` secret, and two hostnames, both added with
-`fly certs add`: `PHX_HOST` for the app and `USERCONTENT_HOST` for
-artifacts (ideally on a separate domain). `fly deploy` runs migrations
-before starting the new version; `/healthz` reports whether the database
-answers.
+`fly.toml` describes the app: a single 512 MB machine that stops when idle,
+sized for building and testing. It needs Postgres (`DATABASE_URL`) and a
+`SECRET_KEY_BASE` secret.
+
+It also needs two hostnames, but only one machine: both point at the same
+app. `PHX_HOST` serves the app and `USERCONTENT_HOST` serves artifacts, so
+untrusted artifact code runs on a different origin from your session. The
+app can use the free `<app>.fly.dev` name; the artifact host needs a domain
+you control (ideally a separate one), with a CNAME to `<app>.fly.dev` and
+`fly certs add`.
+
+Deploy the first time with `fly deploy --ha=false`, or Fly creates two
+machines. `fly deploy` runs migrations before starting the new version;
+`/healthz` reports whether the database answers.
+
+Merging a release-please PR deploys the release: the `release-please`
+workflow runs `flyctl deploy` from the new tag. It needs a `FLY_API_TOKEN`
+secret (`fly tokens create deploy`) in the repository or its `production`
+environment.
+
+Production email isn't configured yet, so magic-link sign-in won't send.
+Use GitHub or Google sign-in until a Swoosh adapter is set up.
 
 ## Checks
 

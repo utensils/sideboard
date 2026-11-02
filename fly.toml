@@ -3,12 +3,17 @@
 #   fly apps create sideboard              # or change `app` below
 #   fly postgres create / fly mpg create   # then attach: sets DATABASE_URL
 #   fly secrets set SECRET_KEY_BASE=$(mix phx.gen.secret)
-#   fly certs add <PHX_HOST>
-#   fly certs add <USERCONTENT_HOST>
+#   fly certs add <USERCONTENT_HOST>       # and <PHX_HOST> if it isn't *.fly.dev
+#   fly deploy --ha=false                  # first deploy: one machine, not two
 #
-# Both hostnames point at this one app; artifacts are served only on
-# USERCONTENT_HOST. Prefer a separate registrable domain for it (e.g.
+# Two hostnames, one machine: both point at this app, and artifacts are
+# served only on USERCONTENT_HOST so they run on a different origin from the
+# app. Prefer a separate registrable domain for it (e.g.
 # sideboardusercontent.com) so artifacts aren't even same-site with the app.
+#
+# Sized for building and testing: one small machine that stops when idle
+# (the first request after that waits for a cold start). Raise
+# min_machines_running and memory when real users arrive.
 app = "sideboard"
 primary_region = "iad"
 kill_signal = "SIGTERM"
@@ -28,7 +33,7 @@ kill_signal = "SIGTERM"
   force_https = true
   auto_stop_machines = "stop"
   auto_start_machines = true
-  min_machines_running = 1
+  min_machines_running = 0
   processes = ["app"]
 
   [http_service.concurrency]
@@ -44,6 +49,6 @@ kill_signal = "SIGTERM"
     path = "/healthz"
 
 [[vm]]
-  memory = "1gb"
+  memory = "512mb"
   cpu_kind = "shared"
   cpus = 1
