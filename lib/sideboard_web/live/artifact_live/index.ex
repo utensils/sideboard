@@ -9,141 +9,254 @@ defmodule SideboardWeb.ArtifactLive.Index do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} user_orgs={@user_orgs} wide>
-      <div class="flex flex-col md:flex-row gap-6">
-        <aside class="md:w-60 shrink-0" id="library-sidebar">
-          <ul class="menu menu-sm w-full p-0">
-            <li>
-              <.link
-                patch={~p"/o/#{@org_slug}"}
-                class={is_nil(@folder) && is_nil(@tag) && "menu-active"}
-              >
-                <.icon name="hero-squares-2x2-micro" class="size-4" /> All artifacts
-              </.link>
-            </li>
-            <li class="menu-title mt-3">Folders</li>
-            <.folder_tree
-              children={@children}
-              parent_id={nil}
-              current={@folder}
-              org_slug={@org_slug}
-            />
-            <li :if={@children == %{}} class="px-3 py-1 text-xs text-base-content/60">
-              No folders yet
-            </li>
-            <li class="menu-title mt-3">Tags</li>
-            <li :for={tag <- @tags}>
-              <.link
-                patch={~p"/o/#{@org_slug}?#{[tag: tag.name]}"}
-                class={@tag && String.downcase(@tag) == String.downcase(tag.name) && "menu-active"}
-              >
-                <.icon name="hero-hashtag-micro" class="size-4" /> {tag.name}
-              </.link>
-            </li>
-            <li :if={@tags == []} class="px-3 py-1 text-xs text-base-content/60">No tags yet</li>
-          </ul>
-
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      user_orgs={@user_orgs}
+      active={is_nil(@folder) && is_nil(@tag) && :library}
+      wide
+    >
+      <:sidebar>
+        <div id="library-sidebar" class="flex flex-col gap-0.5">
+          <div class="sb-section flex items-center">
+            Folders
+            <label
+              :if={@can_write}
+              for="new-folder-name"
+              class="ml-auto cursor-pointer hover:text-base-content"
+              aria-label="New folder"
+              title="New folder"
+            >
+              <.icon name="hero-plus-micro" class="size-4" />
+            </label>
+          </div>
+          <.folder_tree children={@children} parent_id={nil} current={@folder} org_slug={@org_slug} />
+          <p :if={@children == %{}} class="px-2.5 py-1 text-xs text-base-content/60">
+            No folders yet
+          </p>
           <.form
             :if={@can_write}
             for={@folder_form}
             id="new-folder-form"
             phx-submit="create_folder"
-            class="mt-4 flex gap-1 items-start"
+            class="mt-1 flex gap-1 items-start"
           >
             <div class="flex-1">
               <.input
                 field={@folder_form[:name]}
+                id="new-folder-name"
                 placeholder={if @folder, do: "New folder in #{@folder.name}", else: "New folder"}
-                class="input input-sm w-full"
+                class="input input-sm w-full bg-transparent border-dashed focus:bg-base-100 focus:border-solid"
               />
             </div>
             <button class="btn btn-sm btn-ghost btn-square" aria-label="Create folder">
               <.icon name="hero-folder-plus-micro" class="size-4" />
             </button>
           </.form>
-        </aside>
 
-        <section class="flex-1 min-w-0 space-y-4">
-          <form id="search-form" phx-change="search" phx-submit="search" role="search">
-            <label class="input w-full">
-              <.icon name="hero-magnifying-glass-micro" class="size-4 opacity-60" />
-              <input
-                type="search"
-                name="q"
-                value={@q}
-                placeholder="Search titles, descriptions and text"
-                phx-debounce="250"
-                autocomplete="off"
-              />
-            </label>
-          </form>
+          <div class="sb-section">Tags</div>
+          <div class="flex flex-wrap gap-1.5 px-2">
+            <.link
+              :for={tag <- @tags}
+              patch={~p"/o/#{@org_slug}?#{[tag: tag.name]}"}
+              class={[
+                "rounded-full px-2.5 py-1 text-xs font-semibold transition-colors",
+                if(@tag && String.downcase(@tag) == String.downcase(tag.name),
+                  do: "menu-active bg-primary text-primary-content",
+                  else: "bg-base-300/70 text-base-content/75 hover:bg-base-300"
+                )
+              ]}
+            >
+              #{tag.name}
+            </.link>
+          </div>
+          <p :if={@tags == []} class="px-2.5 py-1 text-xs text-base-content/60">No tags yet</p>
+        </div>
+      </:sidebar>
 
-          <.header>
-            {if @q != "",
-              do: "Results for “#{@q}”",
-              else: heading(@folder, @tag, @current_scope.org.name)}
-            <:subtitle>
-              {ngettext("1 artifact", "%{count} artifacts", @count)}
-            </:subtitle>
-          </.header>
+      <div class="flex flex-wrap items-center gap-3">
+        <form
+          id="search-form"
+          phx-change="search"
+          phx-submit="search"
+          role="search"
+          class="w-full sm:w-auto sm:flex-1 sm:max-w-xl"
+        >
+          <label class="input w-full bg-base-100">
+            <.icon name="hero-magnifying-glass-micro" class="size-4 opacity-60" />
+            <input
+              type="search"
+              name="q"
+              value={@q}
+              placeholder="Search titles, descriptions and text"
+              phx-debounce="250"
+              autocomplete="off"
+            />
+          </label>
+        </form>
+        <div class="flex-1" />
+        <.link
+          :if={Sideboard.Policy.can?(@current_scope, :manage_members) && !@current_scope.org.personal}
+          navigate={~p"/o/#{@org_slug}/settings/members"}
+          class="btn btn-outline"
+        >
+          <.icon name="hero-user-plus-micro" class="size-4" /> Invite
+        </.link>
+        <.link navigate={~p"/o/#{@org_slug}/connections"} class="btn btn-primary">
+          <.icon name="hero-sparkles-micro" class="size-4" /> Connect an agent
+        </.link>
+      </div>
 
+      <.header>
+        {if @q != "",
+          do: "Results for “#{@q}”",
+          else: heading(@folder, @tag, @current_scope.org.name)}
+        <:subtitle>
+          {ngettext("1 artifact", "%{count} artifacts", @count)}
+        </:subtitle>
+      </.header>
+
+      <div
+        id="artifacts"
+        phx-update="stream"
+        class="grid gap-5 grid-cols-[repeat(auto-fill,minmax(250px,1fr))]"
+      >
+        <div id="artifacts-empty" class="hidden only:block col-span-full">
+          <.onboarding
+            :if={@q == "" && is_nil(@folder) && is_nil(@tag)}
+            mcp_url={@mcp_url}
+            org_slug={@org_slug}
+          />
           <div
-            id="artifacts"
-            phx-update="stream"
-            class="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
+            :if={@q != "" || @folder || @tag}
+            class="sb-card border-dashed py-16 px-6 text-center space-y-2"
           >
-            <div
-              id="artifacts-empty"
-              class="hidden only:block col-span-full card bg-base-100 border border-base-300"
+            <.icon name="hero-document-magnifying-glass" class="size-10 text-base-content/40" />
+            <h2 class="font-display text-xl font-semibold">Nothing here yet</h2>
+            <p class="text-sm text-base-content/65 max-w-md mx-auto">
+              {if @q != "",
+                do: "No artifacts match that search. Try fewer words.",
+                else: "Ask an agent to publish into this folder or tag, or move artifacts here."}
+            </p>
+          </div>
+        </div>
+        <article
+          :for={{id, artifact} <- @streams.artifacts}
+          id={id}
+          class="group relative sb-card overflow-hidden flex flex-col transition hover:-translate-y-0.5 hover:shadow-[0_14px_34px_-16px_rgb(25_26_44/0.28)]"
+        >
+          <.artifact_thumb artifact={artifact} />
+          <div class="p-4 pt-3.5 flex flex-col gap-1.5 flex-1">
+            <span :if={folder_name(@folders, artifact)} class="text-xs text-base-content/60">
+              {folder_name(@folders, artifact)}
+            </span>
+            <.link
+              navigate={~p"/o/#{@org_slug}/a/#{artifact.slug}"}
+              class="font-display text-[17px] font-semibold leading-snug after:absolute after:inset-0"
             >
-              <div class="card-body items-center text-center py-16">
-                <.icon name="hero-sparkles" class="size-10 text-primary" />
-                <h2 class="card-title">No artifacts here yet</h2>
-                <p class="text-base-content/70 max-w-md">
-                  Connect an agent over MCP to publish artifacts into this workspace.
-                </p>
-              </div>
-            </div>
-            <div
-              :for={{id, artifact} <- @streams.artifacts}
-              id={id}
-              class="card bg-base-100 border border-base-300 overflow-hidden hover:shadow-md transition-shadow"
+              {artifact.title}
+            </.link>
+            <p :if={artifact.description} class="text-sm text-base-content/65 line-clamp-2">
+              {artifact.description}
+            </p>
+            <p
+              :if={@snippets[artifact.id] not in [nil, []]}
+              id={"snippet-#{artifact.id}"}
+              class="text-xs text-base-content/80 line-clamp-3"
             >
-              <.link navigate={~p"/o/#{@org_slug}/a/#{artifact.slug}"} class="block">
-                <.artifact_thumb artifact={artifact} />
-              </.link>
-              <div class="card-body p-4 gap-2">
-                <.link
-                  navigate={~p"/o/#{@org_slug}/a/#{artifact.slug}"}
-                  class="card-title text-base leading-snug hover:underline"
-                >
-                  {artifact.title}
-                </.link>
-                <p :if={artifact.description} class="text-sm text-base-content/70 line-clamp-2">
-                  {artifact.description}
-                </p>
-                <p
-                  :if={@snippets[artifact.id] not in [nil, []]}
-                  id={"snippet-#{artifact.id}"}
-                  class="text-xs text-base-content/80 line-clamp-3"
-                >
-                  <%= for {kind, text} <- @snippets[artifact.id] do %>
-                    <mark
-                      :if={kind == :match}
-                      class="bg-warning/40 text-inherit rounded-sm"
-                    >{text}</mark><span :if={kind == :text}>{text}</span>
-                  <% end %>
-                </p>
-                <.tag_list tags={artifact.tags} org_slug={@org_slug} />
-                <p class="text-xs text-base-content/60">
-                  v{artifact.current_version_number} · updated {time_ago(artifact.updated_at)}
-                </p>
-              </div>
+              <%= for {kind, text} <- @snippets[artifact.id] do %>
+                <mark
+                  :if={kind == :match}
+                  class="bg-accent text-accent-content rounded-sm px-0.5"
+                >{text}</mark><span :if={kind == :text}>{text}</span>
+              <% end %>
+            </p>
+            <div class="relative z-10"><.tag_list tags={artifact.tags} org_slug={@org_slug} /></div>
+            <div class="mt-auto pt-2 flex items-center gap-2 text-xs text-base-content/60">
+              <span class="badge badge-sm badge-soft badge-primary font-semibold">
+                v{artifact.current_version_number}
+              </span>
+              <span>updated {time_ago(artifact.updated_at)}</span>
+              <span
+                :if={artifact.visibility == :public_link}
+                class="ml-auto inline-flex items-center gap-1 text-success"
+              >
+                <.icon name="hero-link-micro" class="size-3.5" /> Shared
+              </span>
             </div>
           </div>
-        </section>
+        </article>
       </div>
     </Layouts.app>
+    """
+  end
+
+  attr :mcp_url, :string, required: true
+  attr :org_slug, :string, required: true
+
+  defp onboarding(assigns) do
+    ~H"""
+    <div id="onboarding" class="max-w-3xl space-y-4 py-4">
+      <div class="flex items-center mb-2">
+        <.avatar name="You" size="lg" class="ring-4 ring-base-200" />
+        <.avatar name="Agent" kind={:agent} size="lg" class="-ml-2 ring-4 ring-base-200" />
+      </div>
+      <h2 class="font-display text-3xl font-bold tracking-tight">Welcome to your workspace</h2>
+      <p class="text-base-content/65 max-w-xl">
+        Agents publish reports, explainers and dashboards here. You and your team review,
+        comment and edit them together. Three steps to get started:
+      </p>
+
+      <ol class="space-y-4 pt-2">
+        <li class="sb-card p-6 flex gap-4 ring-4 ring-primary/10 border-primary/40">
+          <span class="grid place-items-center size-9 rounded-xl bg-primary text-primary-content font-display font-bold shrink-0">
+            1
+          </span>
+          <div class="flex-1 min-w-0 space-y-3">
+            <div>
+              <h3 class="font-display text-xl font-semibold">Connect an agent</h3>
+              <p class="text-sm text-base-content/65">
+                Add Sideboard as an MCP server. Your agent signs in as you, and you approve what it can do.
+              </p>
+            </div>
+            <.copy_command
+              id="onboarding-mcp"
+              command={"claude mcp add --transport http sideboard #{@mcp_url}"}
+            />
+            <p class="text-sm text-base-content/65">
+              Other clients: add a remote MCP server with the URL <code class="font-mono text-base-content">{@mcp_url}</code>.
+              Prefer a token? <.link navigate={~p"/o/#{@org_slug}/tokens"} class="link link-primary">Create an API token</.link>.
+            </p>
+          </div>
+        </li>
+        <li class="sb-card p-6 flex gap-4">
+          <span class="grid place-items-center size-9 rounded-xl bg-agent-soft text-agent-ink font-display font-bold shrink-0">
+            2
+          </span>
+          <div class="flex-1 min-w-0 space-y-3">
+            <div>
+              <h3 class="font-display text-xl font-semibold">Ask it to publish something</h3>
+              <p class="text-sm text-base-content/65">It shows up here as soon as it's saved.</p>
+            </div>
+            <p class="rounded-xl bg-base-200 px-4 py-3 text-sm">
+              “Summarize this week's support tickets as a Sideboard artifact, with a chart of volume by topic.”
+            </p>
+          </div>
+        </li>
+        <li class="sb-card p-6 flex flex-wrap items-center gap-4">
+          <span class="grid place-items-center size-9 rounded-xl bg-success/15 text-success font-display font-bold shrink-0">
+            3
+          </span>
+          <div class="flex-1 min-w-[14rem]">
+            <h3 class="font-display text-xl font-semibold">Bring your team</h3>
+            <p class="text-sm text-base-content/65">
+              Make a team workspace and invite people to review and comment.
+            </p>
+          </div>
+          <.link navigate={~p"/orgs/new"} class="btn btn-outline">Create a team workspace</.link>
+        </li>
+      </ol>
+    </div>
     """
   end
 
@@ -151,25 +264,31 @@ defmodule SideboardWeb.ArtifactLive.Index do
   attr :parent_id, :any, required: true
   attr :current, :any, required: true
   attr :org_slug, :string, required: true
+  attr :depth, :integer, default: 0
 
   defp folder_tree(assigns) do
     ~H"""
-    <li :for={folder <- Map.get(@children, @parent_id, [])}>
+    <%= for folder <- Map.get(@children, @parent_id, []) do %>
       <.link
         patch={~p"/o/#{@org_slug}?#{[folder: folder.id]}"}
-        class={@current && @current.id == folder.id && "menu-active"}
+        class={["sb-nav", @current && @current.id == folder.id && "menu-active"]}
+        style={"padding-left: #{0.625 + @depth * 1.25}rem"}
       >
-        <.icon name="hero-folder-micro" class="size-4" /> {folder.name}
-      </.link>
-      <ul :if={Map.has_key?(@children, folder.id)}>
-        <.folder_tree
-          children={@children}
-          parent_id={folder.id}
-          current={@current}
-          org_slug={@org_slug}
+        <.icon
+          name={if @current && @current.id == folder.id, do: "hero-folder-open", else: "hero-folder"}
+          class="size-[18px]"
         />
-      </ul>
-    </li>
+        <span class="truncate">{folder.name}</span>
+      </.link>
+      <.folder_tree
+        :if={Map.has_key?(@children, folder.id)}
+        children={@children}
+        parent_id={folder.id}
+        current={@current}
+        org_slug={@org_slug}
+        depth={@depth + 1}
+      />
+    <% end %>
     """
   end
 
@@ -182,7 +301,8 @@ defmodule SideboardWeb.ArtifactLive.Index do
      |> assign(
        page_title: scope.org.name,
        org_slug: scope.org.slug,
-       can_write: Policy.can?(scope, :write)
+       can_write: Policy.can?(scope, :write),
+       mcp_url: SideboardMCP.resource_url()
      )
      |> assign_folders()
      |> assign(:tags, Library.list_tags(scope))
@@ -254,6 +374,10 @@ defmodule SideboardWeb.ArtifactLive.Index do
 
   defp assign_folder_form(socket) do
     assign(socket, :folder_form, to_form(Library.change_folder(%Folder{})))
+  end
+
+  defp folder_name(folders, artifact) do
+    Enum.find_value(folders, fn f -> f.id == artifact.folder_id && f.name end)
   end
 
   defp heading(%Folder{name: name}, _tag, _org), do: name

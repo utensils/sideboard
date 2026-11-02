@@ -1,11 +1,10 @@
 <Layouts.app flash={@flash} current_scope={@current_scope}>
-  <div class="card bg-base-100 border border-base-300" id="oauth-error">
-    <div class="card-body">
-      <h1 class="card-title">Can't connect this app</h1>
-      <p>{@message}</p>
-      <p class="text-sm text-base-content/70">
-        Nothing was shared. You can close this window.
-      </p>
-    </div>
+  <div class="mx-auto max-w-md sb-card rounded-3xl p-8 text-center space-y-3" id="oauth-error">
+    <span class="mx-auto grid place-items-center size-12 rounded-2xl bg-error/10 text-error">
+      <.icon name="hero-no-symbol" class="size-6" />
+    </span>
+    <h1 class="font-display text-2xl font-bold">Can't connect this app</h1>
+    <p>{@message}</p>
+    <p class="text-sm text-base-content/65">Nothing was shared. You can close this window.</p>
   </div>
 </Layouts.app>

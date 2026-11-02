@@ -9,14 +9,28 @@ defmodule SideboardWeb.OrgLive.New do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
       <.header>
-        New workspace
+        New team workspace
         <:subtitle>A shared space for your team's artifacts, comments and agents.</:subtitle>
       </.header>
 
-      <.form for={@form} id="org-form" phx-change="validate" phx-submit="save">
-        <.input field={@form[:name]} label="Name" required phx-mounted={JS.focus()} />
+      <.form
+        for={@form}
+        id="org-form"
+        phx-change="validate"
+        phx-submit="save"
+        class="sb-card p-6 sm:p-8 space-y-2"
+      >
+        <.input
+          field={@form[:name]}
+          label="Name"
+          placeholder="Acme Research"
+          required
+          phx-mounted={JS.focus()}
+        />
         <.input field={@form[:slug]} label="URL" placeholder="acme" />
-        <.button class="btn btn-primary" phx-disable-with="Creating...">Create workspace</.button>
+        <div class="flex justify-end pt-2">
+          <.button class="btn btn-primary" phx-disable-with="Creating...">Create workspace</.button>
+        </div>
       </.form>
     </Layouts.app>
     """

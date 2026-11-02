@@ -6,69 +6,60 @@ defmodule SideboardWeb.UserLive.Login do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <div class="mx-auto max-w-sm space-y-4">
-        <div class="text-center">
-          <.header>
-            <p>Log in</p>
-            <:subtitle>
-              <%= if @current_scope do %>
-                You need to reauthenticate to perform sensitive actions on your account.
-              <% else %>
-                Don't have an account? <.link
-                  navigate={~p"/users/register"}
-                  class="font-semibold text-brand hover:underline"
-                  phx-no-format
-                >Sign up</.link> for an account now.
-              <% end %>
-            </:subtitle>
-          </.header>
-        </div>
+    <Layouts.auth flash={@flash} current_scope={@current_scope}>
+      <div class="space-y-2">
+        <h1 class="font-display text-4xl font-bold tracking-tight">
+          {if @current_scope, do: "Confirm it's you", else: "Welcome back"}
+        </h1>
+        <p class="text-base-content/65">
+          <%= if @current_scope do %>
+            You need to reauthenticate to perform sensitive actions on your account.
+          <% else %>
+            Log in to see what your team and agents have been making.
+          <% end %>
+        </p>
+      </div>
 
-        <div class="grid grid-cols-2 gap-2">
-          <.link href={~p"/auth/github"} class="btn btn-outline" id="login-github">
-            <.icon name="hero-code-bracket-micro" class="size-4" /> GitHub
-          </.link>
-          <.link href={~p"/auth/google"} class="btn btn-outline" id="login-google">
-            <.icon name="hero-globe-alt-micro" class="size-4" /> Google
-          </.link>
-        </div>
-        <div class="divider text-xs">or with email</div>
+      <Layouts.social_logins />
+      <div class="divider text-xs text-base-content/60 my-0">or with email</div>
 
-        <div :if={local_mail_adapter?()} class="alert alert-info">
-          <.icon name="hero-information-circle" class="size-6 shrink-0" />
-          <div>
-            <p>You are running the local mail adapter.</p>
-            <p>
-              To see sent emails, visit <.link href="/dev/mailbox" class="underline">the mailbox page</.link>.
-            </p>
-          </div>
-        </div>
+      <div :if={local_mail_adapter?()} class="rounded-xl bg-info/10 p-3 text-sm flex gap-2">
+        <.icon name="hero-information-circle" class="size-5 shrink-0 text-info" />
+        <p>
+          Local mail adapter: sent emails are in <.link href="/dev/mailbox" class="link">the mailbox page</.link>.
+        </p>
+      </div>
 
-        <.form
-          :let={f}
-          for={@form}
-          id="login_form_magic"
-          action={~p"/users/log-in"}
-          phx-submit="submit_magic"
-        >
-          <.input
-            readonly={!!@current_scope}
-            field={f[:email]}
-            type="email"
-            label="Email"
-            autocomplete="username"
-            spellcheck="false"
-            required
-            phx-mounted={JS.focus()}
-          />
-          <.button class="btn btn-primary w-full">
-            Log in with email <span aria-hidden="true">→</span>
-          </.button>
-        </.form>
+      <.form
+        :let={f}
+        for={@form}
+        id="login_form_magic"
+        action={~p"/users/log-in"}
+        phx-submit="submit_magic"
+        class="space-y-1"
+      >
+        <.input
+          readonly={!!@current_scope}
+          field={f[:email]}
+          type="email"
+          label="Email"
+          placeholder="you@company.com"
+          autocomplete="username"
+          spellcheck="false"
+          required
+          phx-mounted={JS.focus()}
+        />
+        <.button variant="primary" class="btn btn-primary w-full">
+          Log in with email
+        </.button>
+        <p class="text-xs text-base-content/60 text-center pt-1">We'll email you a sign-in link.</p>
+      </.form>
 
-        <div class="divider">or</div>
-
+      <details class="group rounded-xl border border-base-300 open:bg-base-100">
+        <summary class="cursor-pointer list-none px-4 py-3 text-sm font-semibold flex items-center justify-between">
+          Use a password instead
+          <.icon name="hero-chevron-down-micro" class="size-4 transition group-open:rotate-180" />
+        </summary>
         <.form
           :let={f}
           for={@form}
@@ -76,6 +67,7 @@ defmodule SideboardWeb.UserLive.Login do
           action={~p"/users/log-in"}
           phx-submit="submit_password"
           phx-trigger-action={@trigger_submit}
+          class="px-4 pb-4"
         >
           <.input
             readonly={!!@current_scope}
@@ -94,14 +86,19 @@ defmodule SideboardWeb.UserLive.Login do
             spellcheck="false"
           />
           <.button class="btn btn-primary w-full" name={@form[:remember_me].name} value="true">
-            Log in and stay logged in <span aria-hidden="true">→</span>
+            Log in and stay logged in
           </.button>
-          <.button class="btn btn-primary btn-soft w-full mt-2">
+          <.button class="btn btn-ghost w-full mt-2">
             Log in only this time
           </.button>
         </.form>
-      </div>
-    </Layouts.app>
+      </details>
+
+      <p :if={!@current_scope} class="text-sm text-center text-base-content/65">
+        New to Sideboard?
+        <.link navigate={~p"/users/register"} class="link link-primary font-semibold">Sign up</.link>
+      </p>
+    </Layouts.auth>
     """
   end
 

@@ -34,14 +34,16 @@ const liveSocket = new LiveSocket("/live", Socket, {
 })
 
 // Show progress bar on live navigation and form submits
-topbar.config({barColors: {0: "#29d"}, shadowColor: "rgba(0, 0, 0, .3)"})
+topbar.config({barColors: {0: "#4a55f5", 1: "#f2711c"}, shadowColor: "rgba(0, 0, 0, .15)"})
 window.addEventListener("phx:page-loading-start", _info => topbar.show(300))
 window.addEventListener("phx:page-loading-stop", _info => topbar.hide())
 
-// Copy an input's value, e.g. JS.dispatch("sideboard:copy", to: "#share-url")
+// Copy an input's value or an element's text, e.g.
+// JS.dispatch("sideboard:copy", to: "#share-url")
 window.addEventListener("sideboard:copy", event => {
-  const input = event.target
-  navigator.clipboard?.writeText(input.value).catch(() => input.select())
+  const el = event.target
+  const text = "value" in el ? el.value : el.textContent.trim()
+  navigator.clipboard?.writeText(text).catch(() => el.select?.())
 })
 
 // connect if there are any LiveViews on the page

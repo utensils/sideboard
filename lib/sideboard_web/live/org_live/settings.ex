@@ -7,42 +7,37 @@ defmodule SideboardWeb.OrgLive.Settings do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} user_orgs={@user_orgs}>
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      user_orgs={@user_orgs}
+      active={:settings}
+    >
       <.header>
         Workspace settings
         <:subtitle>{@current_scope.org.name}</:subtitle>
       </.header>
 
-      <div role="tablist" class="tabs tabs-border">
-        <.link
-          role="tab"
-          patch={~p"/o/#{@current_scope.org.slug}/settings"}
-          class={["tab", @live_action == :general && "tab-active"]}
-        >
-          General
-        </.link>
-        <.link
-          role="tab"
-          patch={~p"/o/#{@current_scope.org.slug}/settings/members"}
-          class={["tab", @live_action == :members && "tab-active"]}
-        >
-          Members
-        </.link>
-        <.link role="tab" navigate={~p"/o/#{@current_scope.org.slug}/settings/theme"} class="tab">
-          Theme
-        </.link>
-      </div>
+      <Layouts.settings_tabs org_slug={@current_scope.org.slug} current={@live_action} />
 
       <section :if={@live_action == :general}>
-        <.form for={@org_form} id="org-settings-form" phx-change="validate_org" phx-submit="save_org">
+        <.form
+          for={@org_form}
+          id="org-settings-form"
+          phx-change="validate_org"
+          phx-submit="save_org"
+          class="sb-card p-6 space-y-1"
+        >
           <.input field={@org_form[:name]} label="Name" required />
           <.input field={@org_form[:slug]} label="URL" required />
-          <.button class="btn btn-primary" phx-disable-with="Saving...">Save</.button>
+          <div class="flex justify-end pt-2">
+            <.button class="btn btn-primary" phx-disable-with="Saving...">Save changes</.button>
+          </div>
         </.form>
       </section>
 
       <section :if={@live_action == :members} class="space-y-8">
-        <div class="overflow-x-auto">
+        <div class="sb-card overflow-x-auto">
           <table class="table" id="members">
             <thead>
               <tr>
@@ -53,7 +48,15 @@ defmodule SideboardWeb.OrgLive.Settings do
             </thead>
             <tbody>
               <tr :for={m <- @members} id={"member-#{m.id}"}>
-                <td class="truncate max-w-56">{m.user.email}</td>
+                <td class="max-w-72">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <.avatar name={Sideboard.Orgs.display_name(m.user)} src={m.user.avatar_url} />
+                    <div class="min-w-0">
+                      <p class="font-semibold truncate">{Sideboard.Orgs.display_name(m.user)}</p>
+                      <p class="text-xs text-base-content/60 truncate">{m.user.email}</p>
+                    </div>
+                  </div>
+                </td>
                 <td>
                   <form phx-change="change_role" id={"role-form-#{m.id}"}>
                     <input type="hidden" name="membership_id" value={m.id} />
@@ -84,8 +87,8 @@ defmodule SideboardWeb.OrgLive.Settings do
           </table>
         </div>
 
-        <div>
-          <h2 class="font-semibold mb-2">Invite someone</h2>
+        <div class="sb-card p-6">
+          <h2 class="font-display text-lg font-semibold mb-3">Invite someone</h2>
           <.form
             for={@invite_form}
             id="invite-form"
@@ -105,8 +108,8 @@ defmodule SideboardWeb.OrgLive.Settings do
           </.form>
         </div>
 
-        <div :if={@invitations != []}>
-          <h2 class="font-semibold mb-2">Pending invitations</h2>
+        <div :if={@invitations != []} class="sb-card p-6">
+          <h2 class="font-display text-lg font-semibold mb-2">Pending invitations</h2>
           <ul class="divide-y divide-base-300" id="invitations">
             <li
               :for={i <- @invitations}
@@ -114,7 +117,7 @@ defmodule SideboardWeb.OrgLive.Settings do
               class="flex items-center gap-2 py-2"
             >
               <span class="flex-1 truncate">{i.email}</span>
-              <span class="badge badge-ghost">{i.role}</span>
+              <span class="rounded-full bg-base-200 px-2 py-0.5 text-xs font-semibold">{i.role}</span>
               <button phx-click="revoke_invitation" phx-value-id={i.id} class="btn btn-ghost btn-sm">
                 Revoke
               </button>

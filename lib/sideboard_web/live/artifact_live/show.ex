@@ -19,152 +19,225 @@ defmodule SideboardWeb.ArtifactLive.Show do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} user_orgs={@user_orgs} wide>
-      <div class="breadcrumbs text-sm py-0">
-        <ul>
-          <li><.link navigate={~p"/o/#{@org_slug}"}>All artifacts</.link></li>
-          <li :if={@artifact.folder}>
-            <.link navigate={~p"/o/#{@org_slug}?#{[folder: @artifact.folder.id]}"}>
-              {@artifact.folder.name}
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      user_orgs={@user_orgs}
+      active={:library}
+      compact
+    >
+      <header
+        :if={@mode == :view}
+        class="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 sm:px-6 py-3.5 bg-base-100 border-b border-base-300"
+      >
+        <div class="flex-1 min-w-[16rem] space-y-1">
+          <nav
+            aria-label="Breadcrumb"
+            class="flex items-center gap-1.5 text-[13px] text-base-content/60"
+          >
+            <.link navigate={~p"/o/#{@org_slug}"} class="hover:text-base-content">
+              {@current_scope.org.name}
             </.link>
-          </li>
-        </ul>
-      </div>
-
-      <.header>
-        <span id="artifact-title">{@artifact.title}</span>
-        <:subtitle>
-          <span :if={@artifact.description} id="artifact-description" class="block">
-            {@artifact.description}
-          </span>
-          <span class="text-xs" id="artifact-version">
-            v{@artifact.current_version_number} · updated {time_ago(@artifact.updated_at)}
-          </span>
-        </:subtitle>
-        <:actions>
-          <div class="flex flex-wrap items-center gap-2">
-            <.presence_list present={@present} />
-            <%= if @mode == :view do %>
-              <button
-                :if={@anchor && @panel != :comments && @can_comment}
-                id="comment-selection"
-                class="btn btn-sm btn-warning"
-                phx-click="toggle_panel"
-                phx-value-panel="comments"
+            <%= if @artifact.folder do %>
+              <span>/</span>
+              <.link
+                navigate={~p"/o/#{@org_slug}?#{[folder: @artifact.folder.id]}"}
+                class="hover:text-base-content"
               >
-                <.icon name="hero-chat-bubble-bottom-center-text-micro" class="size-4" />
-                Comment on selection
-              </button>
-              <div :if={@can_write} class="join">
-                <button
-                  id="edit-text"
-                  class="btn btn-sm join-item"
-                  phx-click="edit"
-                  phx-value-mode="text"
-                >
-                  <.icon name="hero-pencil-micro" class="size-4" /> Edit text
-                </button>
-                <button
-                  id="edit-code"
-                  class="btn btn-sm join-item"
-                  phx-click="edit"
-                  phx-value-mode="code"
-                >
-                  <.icon name="hero-code-bracket-micro" class="size-4" /> Edit code
-                </button>
-              </div>
-              <button
-                id="toggle-comments"
-                class={["btn btn-sm", @panel == :comments && "btn-active"]}
-                phx-click="toggle_panel"
-                phx-value-panel="comments"
-              >
-                <.icon name="hero-chat-bubble-left-right-micro" class="size-4" /> Comments
-                <span :if={@open_count > 0} id="open-count" class="badge badge-sm badge-warning">
-                  {@open_count}
-                </span>
-              </button>
-              <button
-                id="toggle-history"
-                class={["btn btn-sm", @panel == :history && "btn-active"]}
-                phx-click="toggle_panel"
-                phx-value-panel="history"
-              >
-                <.icon name="hero-clock-micro" class="size-4" /> History
-              </button>
-              <button
-                :if={@can_write}
-                id="open-share"
-                class={["btn btn-sm", @artifact.visibility == :public_link && "btn-info"]}
-                phx-click="share_dialog"
-              >
-                <.icon name="hero-link-micro" class="size-4" />
-                {if @artifact.visibility == :public_link, do: "Shared", else: "Share"}
-              </button>
-              <a
-                href={@frame_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="btn btn-sm btn-ghost"
-                id="open-artifact"
-              >
-                <.icon name="hero-arrow-top-right-on-square-micro" class="size-4" /> Open
-              </a>
-            <% else %>
-              <span class="badge badge-soft badge-primary" id="editing-badge">
-                {if @mode == :text, do: "Editing text", else: "Editing code"} · from v{@base_version}
-              </span>
-              <button
-                id="discard-edit"
-                class="btn btn-sm btn-ghost"
-                phx-click="discard"
-                data-confirm={@dirty && "Discard your changes?"}
-              >
-                Cancel
-              </button>
-              <button
-                id="save-edit"
-                class="btn btn-sm btn-primary"
-                phx-click="review"
-                disabled={!@dirty}
-              >
-                Save…
-              </button>
+                {@artifact.folder.name}
+              </.link>
             <% end %>
+          </nav>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 id="artifact-title" class="font-display text-2xl font-bold tracking-tight">
+              {@artifact.title}
+            </h1>
+            <span
+              id="artifact-version"
+              class="inline-flex items-center gap-1.5 text-[13px] text-base-content/60"
+            >
+              <.icon name="hero-clock-micro" class="size-3.5" />
+              v{@artifact.current_version_number} · updated {time_ago(@artifact.updated_at)}
+            </span>
           </div>
-        </:actions>
-      </.header>
+          <p
+            :if={@artifact.description}
+            id="artifact-description"
+            class="text-sm text-base-content/65 line-clamp-2"
+          >
+            {@artifact.description}
+          </p>
+          <.tag_list tags={@artifact.tags} org_slug={@org_slug} />
+        </div>
 
-      <.tag_list tags={@artifact.tags} org_slug={@org_slug} />
+        <div class="flex flex-wrap items-center gap-2">
+          <.presence_list present={@present} />
+          <div class="w-px h-6 bg-base-300 mx-1 hidden sm:block" />
+          <button
+            :if={@anchor && @panel != :comments && @can_comment}
+            id="comment-selection"
+            class="btn btn-sm btn-accent"
+            phx-click="toggle_panel"
+            phx-value-panel="comments"
+          >
+            <.icon name="hero-chat-bubble-bottom-center-text-micro" class="size-4" />
+            Comment on selection
+          </button>
+          <div class="sb-segmented">
+            <button
+              id="toggle-comments"
+              class={@panel == :comments && "sb-on"}
+              phx-click="toggle_panel"
+              phx-value-panel="comments"
+            >
+              <.icon name="hero-chat-bubble-left-right-micro" class="size-4" /> Comments
+              <span
+                :if={@open_count > 0}
+                id="open-count"
+                class="rounded-full bg-highlight-soft text-highlight-ink px-1.5 text-[11px] leading-[18px]"
+              >
+                {@open_count}
+              </span>
+            </button>
+            <button
+              id="toggle-history"
+              class={@panel == :history && "sb-on"}
+              phx-click="toggle_panel"
+              phx-value-panel="history"
+            >
+              <.icon name="hero-clock-micro" class="size-4" /> History
+            </button>
+          </div>
+          <div :if={@can_write} class="dropdown dropdown-end">
+            <div tabindex="0" role="button" class="btn btn-sm btn-outline">
+              <.icon name="hero-pencil-micro" class="size-4" /> Edit
+              <.icon name="hero-chevron-down-micro" class="size-4 -mr-1 opacity-60" />
+            </div>
+            <ul
+              tabindex="0"
+              class="dropdown-content menu bg-base-100 rounded-box z-30 mt-2 w-64 p-2 shadow-xl border border-base-300"
+            >
+              <li>
+                <button id="edit-text" phx-click="edit" phx-value-mode="text" class="items-start">
+                  <.icon name="hero-pencil" class="size-4 mt-0.5" />
+                  <span>
+                    <span class="block font-semibold">Edit text</span>
+                    <span class="block text-xs opacity-60">Type straight into the document</span>
+                  </span>
+                </button>
+              </li>
+              <li>
+                <button id="edit-code" phx-click="edit" phx-value-mode="code" class="items-start">
+                  <.icon name="hero-code-bracket" class="size-4 mt-0.5" />
+                  <span>
+                    <span class="block font-semibold">Edit code</span>
+                    <span class="block text-xs opacity-60">Change the HTML with a live preview</span>
+                  </span>
+                </button>
+              </li>
+            </ul>
+          </div>
+          <button
+            :if={@can_write}
+            id="open-share"
+            class={[
+              "btn btn-sm",
+              if(@artifact.visibility == :public_link,
+                do: "btn-success btn-soft",
+                else: "btn-primary"
+              )
+            ]}
+            phx-click="share_dialog"
+          >
+            <.icon name="hero-link-micro" class="size-4" />
+            {if @artifact.visibility == :public_link, do: "Shared", else: "Share"}
+          </button>
+          <a
+            href={@frame_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-sm btn-ghost btn-square"
+            id="open-artifact"
+            aria-label="Open in a new tab"
+            title="Open in a new tab"
+          >
+            <.icon name="hero-arrow-top-right-on-square-micro" class="size-4" />
+          </a>
+        </div>
+      </header>
+
+      <header
+        :if={@mode != :view}
+        class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 sm:px-6 py-3 bg-primary text-primary-content"
+      >
+        <.icon
+          name={if @mode == :text, do: "hero-pencil", else: "hero-code-bracket"}
+          class="size-5 shrink-0"
+        />
+        <div class="flex-1 min-w-[16rem] text-sm leading-snug">
+          <p>
+            <span id="editing-badge" class="font-semibold">
+              {if @mode == :text, do: "Editing text", else: "Editing code"} · from v{@base_version}
+            </span>
+            <span class="opacity-80">in {@artifact.title}</span>
+          </p>
+          <p class="opacity-75">
+            {if @mode == :text,
+              do: "Click into the document to type.",
+              else: "The preview updates as you type."} Saving adds v{@base_version + 1}; nothing is overwritten.
+          </p>
+        </div>
+        <.presence_list present={@present} />
+        <button
+          id="discard-edit"
+          class="btn btn-sm btn-ghost text-primary-content hover:bg-primary-content/15 border-primary-content/30"
+          phx-click="discard"
+          data-confirm={@dirty && "Discard your changes?"}
+        >
+          Cancel
+        </button>
+        <button
+          id="save-edit"
+          class="btn btn-sm bg-primary-content text-primary border-0 hover:bg-primary-content/90 disabled:bg-primary-content/40 disabled:text-primary"
+          phx-click="review"
+          disabled={!@dirty}
+        >
+          Review &amp; save
+        </button>
+      </header>
 
       <div
         :if={@conflict}
         id="conflict-alert"
         role="alert"
-        class="alert alert-warning alert-soft items-start"
+        class="mx-4 sm:mx-6 mt-4 flex flex-wrap items-start gap-3 rounded-2xl border border-secondary/30 bg-agent-soft p-4"
       >
-        <.icon name="hero-exclamation-triangle" class="size-5" />
-        <div class="flex-1">
-          <p class="font-medium">
+        <.icon name="hero-arrows-right-left" class="size-5 mt-0.5 text-agent-ink" />
+        <div class="flex-1 min-w-[16rem] text-sm">
+          <p class="font-semibold">
             This artifact changed while you were editing (v{@conflict.base_version} → v{@conflict.current_version}).
           </p>
-          <ul class="text-sm mt-1">
+          <ul class="mt-1 space-y-0.5">
             <li :for={v <- @conflict.changes_since}>
-              v{v.number} by {author_label(v.author_user, v.author_agent)}<span :if={v.change_summary}>: {v.change_summary}</span>
+              v{v.number} by {author_label(v.author_user, v.author_agent)}<span :if={v.change_summary}>: “{v.change_summary}”</span>
             </li>
           </ul>
-          <p class="text-sm mt-1">Your changes are kept until you choose what to do.</p>
+          <p class="mt-1 text-base-content/70">Your changes are safe until you choose what to do.</p>
         </div>
         <div class="flex flex-wrap gap-2">
-          <button id="conflict-diff" class="btn btn-sm" phx-click="conflict_diff">
-            View their changes
+          <button
+            id="conflict-diff"
+            class="btn btn-sm btn-outline bg-base-100"
+            phx-click="conflict_diff"
+          >
+            See their changes
           </button>
           <button id="conflict-merge" class="btn btn-sm btn-primary" phx-click="conflict_merge">
-            Merge manually
+            Merge side by side
           </button>
           <button
             id="conflict-discard"
-            class="btn btn-sm btn-ghost"
+            class="btn btn-sm btn-ghost text-error"
             phx-click="discard"
             data-confirm="Discard your changes and load the latest version?"
           >
@@ -177,24 +250,25 @@ defmodule SideboardWeb.ArtifactLive.Show do
         :if={@viewing}
         id="viewing-old"
         role="status"
-        class="alert alert-info alert-soft py-2"
+        class="mx-4 sm:mx-6 mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-primary/10 text-sm px-4 py-2.5"
       >
-        <span>
+        <.icon name="hero-clock" class="size-5 text-primary" />
+        <span class="flex-1">
           Viewing v{@viewing} — the current version is v{@artifact.current_version_number}.
         </span>
-        <button id="back-to-current" class="btn btn-xs" phx-click="view_version">
+        <button id="back-to-current" class="btn btn-xs btn-primary" phx-click="view_version">
           Back to current
         </button>
       </div>
 
-      <div class="flex flex-col lg:flex-row gap-4">
-        <div class="flex-1 min-w-0">
+      <div class="flex-1 flex flex-col lg:flex-row min-h-0">
+        <section aria-label="Artifact" class="flex-1 min-w-0 p-3 sm:p-6">
           <div :if={@mode == :code} class="grid grid-cols-1 xl:grid-cols-2 gap-4">
             <div
               id={"code-editor-#{@editor_key}"}
               phx-hook="CodeEditor"
               phx-update="ignore"
-              class="h-[calc(100vh-16rem)] min-h-[28rem] overflow-auto rounded-box border border-base-300 bg-base-100 text-sm"
+              class="h-[calc(100dvh-10rem)] min-h-[28rem] overflow-auto rounded-box border border-base-300 bg-base-100 text-sm"
             >
               <div class="p-4 text-base-content/60">Loading editor…</div>
             </div>
@@ -202,7 +276,7 @@ defmodule SideboardWeb.ArtifactLive.Show do
               id="artifact-frame"
               src={@frame_url}
               title={"Preview of #{@artifact.title}"}
-              class="h-[calc(100vh-16rem)] min-h-[28rem] rounded-box border border-base-300 overflow-hidden"
+              class="h-[calc(100dvh-10rem)] min-h-[28rem] rounded-box border border-base-300 overflow-hidden shadow-sm"
             />
           </div>
           <.artifact_frame
@@ -212,97 +286,152 @@ defmodule SideboardWeb.ArtifactLive.Show do
             title={@artifact.title}
             secret={@edit_secret}
             class={[
-              "h-[calc(100vh-14rem)] min-h-[28rem] rounded-box border overflow-hidden",
-              if(@mode == :text, do: "border-primary border-2", else: "border-base-300")
+              "h-[calc(100dvh-12rem)] min-h-[28rem] rounded-box overflow-hidden",
+              if(@mode == :text,
+                do: "ring-2 ring-primary outline-4 outline-primary/15",
+                else: "border border-base-300 shadow-[0_18px_40px_-24px_rgb(25_26_44/0.3)]"
+              )
             ]}
           />
-        </div>
-
-        <.comments_panel
-          :if={@panel == :comments and @mode == :view}
-          threads={@threads}
-          status={@comment_status}
-          anchor={@anchor}
-          found={@found}
-          active={@active_comment}
-          can_comment={@can_comment}
-          form={@comment_form}
-          reply_to={@reply_to}
-          reply_form={@reply_form}
-        />
+        </section>
 
         <aside
-          :if={@panel == :history and @mode == :view}
-          id="history-panel"
-          class="lg:w-80 shrink-0 rounded-box border border-base-300 bg-base-100 p-3 max-h-[calc(100vh-14rem)] overflow-y-auto"
+          :if={@panel && @mode == :view}
+          id="side-panel"
+          class="lg:w-[380px] shrink-0 border-t lg:border-t-0 lg:border-l border-base-300 bg-base-100/60 p-4 flex flex-col gap-4 lg:h-[calc(100dvh-9rem)] lg:sticky lg:top-0"
         >
-          <h2 class="font-semibold mb-2">History</h2>
-          <ul class="space-y-1">
-            <li
-              :for={v <- @versions}
-              id={"version-#{v.number}"}
-              class={[
-                "rounded-box p-2 text-sm",
-                (@viewing || @artifact.current_version_number) == v.number && "bg-base-200"
-              ]}
-            >
+          <div class="flex items-center gap-2">
+            <div class="sb-segmented flex-1">
               <button
-                class="text-left w-full"
-                phx-click="view_version"
-                phx-value-number={v.number}
+                class={["flex-1 justify-center", @panel == :comments && "sb-on"]}
+                phx-click={@panel != :comments && "toggle_panel"}
+                phx-value-panel="comments"
               >
-                <span class="font-medium">v{v.number}</span>
-                <span :if={v.number == @artifact.current_version_number} class="badge badge-xs">
-                  current
-                </span>
-                <span class="text-base-content/60">· {time_ago(v.inserted_at)}</span>
-                <span class="block text-xs text-base-content/70">
-                  {author_label(v.author_user, v.author_agent)} · {source_label(v)}
-                </span>
-                <span :if={v.change_summary} class="block text-xs">{v.change_summary}</span>
+                Comments
               </button>
-              <div class="flex gap-1 mt-1">
+              <button
+                class={["flex-1 justify-center", @panel == :history && "sb-on"]}
+                phx-click={@panel != :history && "toggle_panel"}
+                phx-value-panel="history"
+              >
+                History
+              </button>
+            </div>
+            <button
+              class="btn btn-sm btn-ghost btn-square"
+              phx-click="toggle_panel"
+              phx-value-panel={@panel}
+              aria-label="Close panel"
+            >
+              <.icon name="hero-x-mark-micro" class="size-4" />
+            </button>
+          </div>
+
+          <.comments_panel
+            :if={@panel == :comments}
+            threads={@threads}
+            status={@comment_status}
+            anchor={@anchor}
+            found={@found}
+            active={@active_comment}
+            can_comment={@can_comment}
+            form={@comment_form}
+            reply_to={@reply_to}
+            reply_form={@reply_form}
+          />
+
+          <ol :if={@panel == :history} id="history-panel" class="flex-1 min-h-0 overflow-y-auto">
+            <li
+              :for={{v, i} <- Enum.with_index(@versions)}
+              id={"version-#{v.number}"}
+              class="relative flex gap-3 pb-4"
+            >
+              <span
+                :if={i < length(@versions) - 1}
+                class="absolute left-[15px] top-9 bottom-0 w-0.5 bg-base-300"
+                aria-hidden="true"
+              />
+              <.avatar
+                name={author_label(v.author_user, v.author_agent)}
+                kind={if v.author_agent, do: :agent, else: :user}
+                src={v.author_user && v.author_user.avatar_url}
+              />
+              <div class={[
+                "flex-1 min-w-0 rounded-xl px-3 py-2 -mt-1",
+                (@viewing || @artifact.current_version_number) == v.number &&
+                  "bg-base-100 ring-1 ring-base-300 shadow-xs"
+              ]}>
                 <button
-                  :if={v.number > 1}
-                  class="btn btn-xs btn-ghost"
-                  phx-click="diff"
-                  phx-value-from={v.number - 1}
-                  phx-value-to={v.number}
-                >
-                  Changes
-                </button>
-                <button
-                  :if={v.number != @artifact.current_version_number}
-                  class="btn btn-xs btn-ghost"
-                  phx-click="diff"
-                  phx-value-from={v.number}
-                  phx-value-to={@artifact.current_version_number}
-                >
-                  Compare to current
-                </button>
-                <button
-                  :if={@can_write and v.number != @artifact.current_version_number}
-                  id={"restore-#{v.number}"}
-                  class="btn btn-xs btn-ghost"
-                  phx-click="restore"
+                  class="text-left w-full cursor-pointer"
+                  phx-click="view_version"
                   phx-value-number={v.number}
-                  data-confirm={"Make v#{v.number} the current version? This adds a new version; nothing is lost."}
                 >
-                  Restore
+                  <span class="flex items-center gap-1.5">
+                    <span class="font-semibold">v{v.number}</span>
+                    <span
+                      :if={v.number == @artifact.current_version_number}
+                      class="badge badge-xs badge-soft badge-primary"
+                    >
+                      current
+                    </span>
+                    <span class="text-xs text-base-content/60 ml-auto">{time_ago(v.inserted_at)}</span>
+                  </span>
+                  <span :if={v.change_summary} class="block text-sm mt-0.5">{v.change_summary}</span>
+                  <span class="block text-xs text-base-content/60 mt-0.5">
+                    {author_label(v.author_user, v.author_agent)} · {source_label(v)}
+                  </span>
                 </button>
+                <div class="flex flex-wrap gap-x-3 gap-y-1 mt-1.5 text-xs font-semibold text-primary">
+                  <button
+                    :if={v.number > 1}
+                    class="cursor-pointer hover:underline"
+                    phx-click="diff"
+                    phx-value-from={v.number - 1}
+                    phx-value-to={v.number}
+                  >
+                    Changes
+                  </button>
+                  <button
+                    :if={v.number != @artifact.current_version_number}
+                    class="cursor-pointer hover:underline"
+                    phx-click="diff"
+                    phx-value-from={v.number}
+                    phx-value-to={@artifact.current_version_number}
+                  >
+                    Compare to current
+                  </button>
+                  <button
+                    :if={@can_write and v.number != @artifact.current_version_number}
+                    id={"restore-#{v.number}"}
+                    class="cursor-pointer hover:underline"
+                    phx-click="restore"
+                    phx-value-number={v.number}
+                    data-confirm={"Make v#{v.number} the current version? This adds a new version; nothing is lost."}
+                  >
+                    Restore
+                  </button>
+                </div>
               </div>
             </li>
-          </ul>
+          </ol>
         </aside>
       </div>
 
       <dialog :if={@share_open} id="share-dialog" class="modal modal-open">
-        <div class="modal-box">
-          <h3 class="font-semibold">Share a read-only link</h3>
-          <p class="text-sm text-base-content/70 mt-1">
-            Anyone with the link can view the current version without signing in. They can't see comments or history.
-          </p>
-          <label class="label mt-4 cursor-pointer gap-3">
+        <div class="modal-box max-w-md rounded-3xl p-7">
+          <div class="flex items-start gap-3">
+            <span class="grid place-items-center size-10 rounded-xl bg-primary/10 text-primary shrink-0">
+              <.icon name="hero-link" class="size-5" />
+            </span>
+            <div>
+              <h3 class="font-display text-xl font-bold">Share a read-only link</h3>
+              <p class="text-sm text-base-content/70 mt-1">
+                Anyone with the link can view the current version without signing in. They can't see comments or history.
+              </p>
+            </div>
+          </div>
+          <label class="mt-5 flex items-center justify-between gap-3 cursor-pointer rounded-xl border border-base-300 px-4 py-3">
+            <span class="text-sm font-semibold">Anyone with the link can view</span>
             <input
               id="share-toggle"
               type="checkbox"
@@ -310,7 +439,6 @@ defmodule SideboardWeb.ArtifactLive.Show do
               checked={@artifact.visibility == :public_link}
               phx-click="toggle_share"
             />
-            <span>Anyone with the link can view</span>
           </label>
           <div :if={@artifact.visibility == :public_link} class="mt-3 space-y-2">
             <div class="join w-full">
@@ -319,10 +447,10 @@ defmodule SideboardWeb.ArtifactLive.Show do
                 type="text"
                 readonly
                 value={url(~p"/s/#{@artifact.share_token}")}
-                class="input input-sm join-item w-full"
+                class="input input-sm join-item w-full font-mono text-xs"
               />
               <button
-                class="btn btn-sm join-item"
+                class="btn btn-sm btn-primary join-item"
                 phx-click={JS.dispatch("sideboard:copy", to: "#share-url")}
               >
                 Copy
@@ -334,41 +462,41 @@ defmodule SideboardWeb.ArtifactLive.Show do
               phx-click="regenerate_share"
               data-confirm="Make a new link? The current one will stop working."
             >
-              Make a new link
+              <.icon name="hero-arrow-path-micro" class="size-3.5" /> Make a new link
             </button>
           </div>
           <div class="modal-action">
-            <button class="btn btn-sm" phx-click="share_dialog">Done</button>
+            <button class="btn btn-sm btn-outline" phx-click="share_dialog">Done</button>
           </div>
         </div>
-        <div class="modal-backdrop" phx-click="share_dialog"></div>
+        <div class="modal-backdrop bg-neutral/30" phx-click="share_dialog"></div>
       </dialog>
 
       <dialog :if={@diff} id="diff-dialog" class="modal modal-open">
-        <div class="modal-box max-w-5xl">
-          <h3 class="font-semibold mb-3">{@diff.title}</h3>
+        <div class="modal-box max-w-5xl rounded-3xl">
+          <h3 class="font-display text-xl font-bold mb-4">{@diff.title}</h3>
           <.line_diff id="diff-lines" hunks={@diff.hunks} />
           <div class="modal-action">
-            <button class="btn btn-sm" phx-click="close_diff">Close</button>
+            <button class="btn btn-sm btn-outline" phx-click="close_diff">Close</button>
           </div>
         </div>
-        <div class="modal-backdrop" phx-click="close_diff"></div>
+        <div class="modal-backdrop bg-neutral/30" phx-click="close_diff"></div>
       </dialog>
 
       <dialog :if={@review} id="review-dialog" class="modal modal-open">
-        <div class="modal-box max-w-5xl">
-          <h3 class="font-semibold">Save as v{@base_version + 1}</h3>
+        <div class="modal-box max-w-5xl rounded-3xl">
+          <h3 class="font-display text-xl font-bold">Save as v{@base_version + 1}</h3>
           <p :if={@mode == :text} class="text-sm text-base-content/70 mt-1">
             Text edits save the document as your browser sees it, so the first save can include small formatting changes as well as yours.
           </p>
-          <div class="my-3 max-h-[50vh] overflow-y-auto">
+          <div class="my-4 max-h-[50vh] overflow-y-auto">
             <.line_diff id="review-diff" hunks={@review.hunks} />
           </div>
           <.form for={@review_form} id="review-form" phx-submit="save">
             <.input
               field={@review_form[:change_summary]}
               label="What changed?"
-              placeholder="Optional"
+              placeholder="Optional, but it helps people and agents reading the history"
               maxlength="255"
             />
             <div class="modal-action">

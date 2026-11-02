@@ -13,28 +13,26 @@ defmodule SideboardWeb.ThemeLive.Edit do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} user_orgs={@user_orgs} wide>
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      user_orgs={@user_orgs}
+      active={:settings}
+      wide
+    >
       <.header>
         Workspace settings
         <:subtitle>{@current_scope.org.name}</:subtitle>
       </.header>
 
-      <div role="tablist" class="tabs tabs-border">
-        <.link role="tab" navigate={~p"/o/#{@current_scope.org.slug}/settings"} class="tab">
-          General
-        </.link>
-        <.link role="tab" navigate={~p"/o/#{@current_scope.org.slug}/settings/members"} class="tab">
-          Members
-        </.link>
-        <.link role="tab" class="tab tab-active">Theme</.link>
-      </div>
+      <Layouts.settings_tabs org_slug={@current_scope.org.slug} current={:theme} />
 
-      <p class="text-sm text-base-content/70 mt-4 max-w-3xl">
+      <p class="text-sm text-base-content/70 max-w-3xl">
         Agents read these tokens (with <code>get_theme</code>) and use them as CSS variables, so new and edited artifacts match your workspace. Existing artifacts keep the values they were written with.
       </p>
 
       <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] mt-4">
-        <form id="theme-form" phx-change="preview" phx-submit="save" class="space-y-6">
+        <form id="theme-form" phx-change="preview" phx-submit="save" class="sb-card p-6 space-y-6">
           <fieldset :for={set <- [:light, :dark, :shared]} class="fieldset">
             <legend class="fieldset-legend capitalize">
               {if set == :shared, do: "Type, radius and spacing", else: "#{set} colors"}
@@ -49,7 +47,7 @@ defmodule SideboardWeb.ThemeLive.Edit do
                   type="color"
                   name={"theme[#{set}][#{name}]"}
                   value={value}
-                  class="w-8 h-8 rounded cursor-pointer"
+                  class="size-8 rounded-lg cursor-pointer border border-base-300"
                 />
                 <input
                   :if={set == :shared}

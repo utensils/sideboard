@@ -3,70 +3,114 @@
     method="post"
     action={~p"/oauth/authorize"}
     id="consent-form"
-    class="card bg-base-100 border border-base-300"
+    class="mx-auto max-w-md sb-card rounded-3xl p-7 sm:p-8 space-y-6 shadow-[0_24px_60px_-32px_rgb(25_26_44/0.35)]"
   >
     <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
     <input :for={{name, value} <- @oauth_params} type="hidden" name={name} value={value} />
 
-    <div class="card-body gap-4">
-      <div>
-        <h1 class="card-title text-xl" id="client-name">
-          Connect {@client.client_name} to Sideboard?
-        </h1>
-        <p :if={@verified_host} class="text-sm mt-1" id="client-host">
-          Identified by <span class="font-mono font-semibold">{@verified_host}</span>
-        </p>
-        <p :if={!@verified_host} class="text-sm mt-1 text-warning" id="client-unverified">
-          This app registered itself, so Sideboard can't confirm its name.
-        </p>
-      </div>
+    <div class="flex items-center justify-center gap-3" aria-hidden="true">
+      <.avatar name={@client.client_name} kind={:agent} size="lg" />
+      <svg width="40" height="12" viewBox="0 0 40 12" class="text-base-300">
+        <path
+          d="M2 6h36"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-dasharray="3 4"
+          stroke-linecap="round"
+        />
+      </svg>
+      <.logo class="size-11" />
+    </div>
 
-      <div class="text-sm" id="redirect-host">
-        After you decide, you'll be sent to <span class="font-mono font-semibold">{@redirect_host}</span>.
-      </div>
+    <div class="text-center space-y-2">
+      <h1 class="font-display text-2xl font-bold tracking-tight" id="client-name">
+        Connect {@client.client_name} to Sideboard?
+      </h1>
+      <p class="text-sm text-base-content/65">
+        It will act as you, and never do more than your role allows.
+      </p>
+    </div>
 
-      <div :if={@loopback} role="alert" class="alert alert-warning text-sm" id="loopback-warning">
-        <.icon name="hero-exclamation-triangle" class="size-5" />
-        <span>
-          This app runs on your own computer. Only continue if you just started connecting it yourself.
+    <label class="block space-y-1.5">
+      <span class="text-sm font-semibold">Workspace</span>
+      <select name="org_id" class="select w-full" id="org-select">
+        <option :for={{org, role} <- @orgs} value={org.id} selected={org.id == @selected_org_id}>
+          {org.name} ({role})
+        </option>
+      </select>
+      <span class="block text-xs text-base-content/60">
+        The app can only reach this workspace.
+      </span>
+    </label>
+
+    <fieldset>
+      <legend class="text-sm font-semibold mb-1">It will be able to</legend>
+      <label
+        :for={scope <- @request.scopes}
+        class="flex items-start gap-3 py-3 border-t border-base-300 first-of-type:border-t-0 cursor-pointer"
+      >
+        <span class={[
+          "grid place-items-center size-8 rounded-[10px] shrink-0",
+          scope_style(scope)
+        ]}>
+          <.icon name={scope_icon(scope)} class="size-4" />
         </span>
-      </div>
-
-      <fieldset class="fieldset">
-        <legend class="label">Workspace</legend>
-        <select name="org_id" class="select w-full" id="org-select">
-          <option
-            :for={{org, role} <- @orgs}
-            value={org.id}
-            selected={org.id == @selected_org_id}
-          >
-            {org.name} ({role})
-          </option>
-        </select>
-        <p class="text-xs text-base-content/70">
-          The app can only reach this workspace, and never more than your role there allows.
-        </p>
-      </fieldset>
-
-      <fieldset class="fieldset">
-        <legend class="label">It will be able to</legend>
-        <label :for={scope <- @request.scopes} class="label gap-2 text-base-content">
-          <input
-            type="checkbox"
-            name="approved_scopes[]"
-            value={scope}
-            checked
-            class="checkbox checkbox-sm"
-          />
-          <span>{scope_description(scope)}</span>
+        <span class="flex-1 text-sm">
+          <span class="block font-semibold">{scope_description(scope)}</span>
           <span class="font-mono text-xs text-base-content/60">{scope}</span>
-        </label>
-      </fieldset>
+        </span>
+        <input
+          type="checkbox"
+          name="approved_scopes[]"
+          value={scope}
+          checked
+          class="checkbox checkbox-sm checkbox-success mt-1.5"
+        />
+      </label>
+    </fieldset>
 
-      <div class="card-actions justify-end">
-        <button type="submit" name="decision" value="deny" class="btn btn-ghost" id="deny">Cancel</button>
-        <button type="submit" name="decision" value="allow" class="btn btn-primary" id="allow">Allow</button>
-      </div>
+    <div class="rounded-xl bg-base-200 px-4 py-3 space-y-1.5 text-[13px]">
+      <p :if={@verified_host} id="client-host" class="flex items-center gap-2">
+        <.icon name="hero-check-badge-micro" class="size-4 text-success" /> Identified by
+        <span class="font-mono font-semibold">{@verified_host}</span>
+      </p>
+      <p :if={!@verified_host} id="client-unverified" class="flex items-center gap-2">
+        <.icon name="hero-exclamation-triangle-micro" class="size-4 text-warning" />
+        This app registered itself, so Sideboard can't confirm its name.
+      </p>
+      <p id="redirect-host" class="flex items-center gap-2">
+        <.icon name="hero-arrow-uturn-right-micro" class="size-4 text-base-content/60" />
+        <span>
+          After you decide, you'll be sent to <span class="font-mono font-semibold">{@redirect_host}</span>.
+        </span>
+      </p>
+    </div>
+
+    <div
+      :if={@loopback}
+      role="alert"
+      class="flex gap-2 rounded-xl bg-agent-soft text-sm px-4 py-3"
+      id="loopback-warning"
+    >
+      <.icon name="hero-computer-desktop" class="size-5 shrink-0 text-agent-ink" />
+      <span>
+        This app runs on your own computer. Only continue if you just started connecting it yourself.
+      </span>
+    </div>
+
+    <div class="flex gap-2">
+      <button type="submit" name="decision" value="deny" class="btn btn-outline flex-1" id="deny">
+        Cancel
+      </button>
+      <button
+        type="submit"
+        name="decision"
+        value="allow"
+        class="btn btn-primary flex-1"
+        id="allow"
+      >
+        Allow access
+      </button>
     </div>
   </form>
 </Layouts.app>

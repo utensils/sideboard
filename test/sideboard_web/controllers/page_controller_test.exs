@@ -3,6 +3,6 @@ defmodule SideboardWeb.PageControllerTest do
 
   test "GET /", %{conn: conn} do
     conn = get(conn, ~p"/")
-    assert html_response(conn, 200) =~ "A shared space for agent-made artifacts"
+    assert html_response(conn, 200) =~ "Where people and agents make things together."
   end
 end

@@ -9,7 +9,12 @@ defmodule SideboardWeb.ConnectionLive.Index do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} user_orgs={@user_orgs}>
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      user_orgs={@user_orgs}
+      active={:agents}
+    >
       <.header>
         Connected agents
         <:subtitle>
@@ -17,17 +22,43 @@ defmodule SideboardWeb.ConnectionLive.Index do
         </:subtitle>
       </.header>
 
-      <div class="card bg-base-100 border border-base-300">
-        <div class="card-body">
-          <p :if={@grants == []} class="text-base-content/70 text-sm" id="no-grants">
-            No apps are connected to this workspace. When an MCP client such as Claude Code
-            connects to <span class="font-mono">{@mcp_url}</span>, it will ask for your permission
-            and then appear here.
+      <div class="sb-card p-6 space-y-3 ring-4 ring-primary/10 border-primary/40">
+        <div class="flex items-center gap-3">
+          <.avatar name="Agent" kind={:agent} size="lg" />
+          <div>
+            <h2 class="font-display text-lg font-semibold">Connect an agent</h2>
+            <p class="text-sm text-base-content/65">
+              Add Sideboard as an MCP server. It signs in as you, and you approve what it can do.
+            </p>
+          </div>
+        </div>
+        <.copy_command
+          id="connect-command"
+          command={"claude mcp add --transport http sideboard #{@mcp_url}"}
+        />
+        <p class="text-sm text-base-content/65">
+          Other clients: add a remote MCP server with the URL <code class="font-mono text-base-content">{@mcp_url}</code>.
+          Prefer a token? <.link
+            navigate={~p"/o/#{@current_scope.org.slug}/tokens"}
+            class="link link-primary"
+          >
+            Create an API token
+          </.link>.
+        </p>
+      </div>
+
+      <div class="sb-card">
+        <div class="p-6">
+          <h2 class="font-display text-lg font-semibold mb-1">Connected</h2>
+          <p :if={@grants == []} class="text-base-content/65 text-sm" id="no-grants">
+            No apps are connected to this workspace yet. When an MCP client connects, it will ask
+            for your permission and then appear here.
           </p>
           <ul :if={@grants != []} class="divide-y divide-base-300" id="grants">
             <li :for={grant <- @grants} id={"grant-#{grant.id}"} class="py-3 flex items-center gap-4">
+              <.avatar name={grant.client.client_name} kind={:agent} />
               <div class="flex-1 min-w-0">
-                <p class="font-medium truncate">{grant.client.client_name}</p>
+                <p class="font-semibold truncate">{grant.client.client_name}</p>
                 <p class="text-xs text-base-content/60">
                   <span :if={host = Client.verified_host(grant.client)} class="font-mono">{host}</span>
                   <span :if={!Client.verified_host(grant.client)}>self-registered</span>

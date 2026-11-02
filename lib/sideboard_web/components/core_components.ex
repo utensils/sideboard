@@ -68,20 +68,21 @@ defmodule SideboardWeb.CoreComponents do
       class="toast toast-top toast-end z-50"
       {@rest}
     >
-      <div class={[
-        "alert w-80 sm:w-96 max-w-80 sm:max-w-96 text-wrap",
-        @kind == :info && "alert-info",
-        @kind == :error && "alert-error"
-      ]}>
-        <.icon :if={@kind == :info} name="hero-information-circle" class="size-5 shrink-0" />
-        <.icon :if={@kind == :error} name="hero-exclamation-circle" class="size-5 shrink-0" />
-        <div>
+      <div class="flex items-start gap-3 w-80 sm:w-96 rounded-xl bg-neutral text-neutral-content px-4 py-3 text-sm shadow-xl shadow-neutral/20 text-wrap">
+        <span class={[
+          "mt-0.5 grid place-items-center size-5 rounded-full shrink-0",
+          @kind == :info && "bg-success text-success-content",
+          @kind == :error && "bg-error text-error-content"
+        ]}>
+          <.icon :if={@kind == :info} name="hero-check-micro" class="size-3.5" />
+          <.icon :if={@kind == :error} name="hero-exclamation-triangle-micro" class="size-3.5" />
+        </span>
+        <div class="flex-1">
           <p :if={@title} class="font-semibold">{@title}</p>
           <p>{msg}</p>
         </div>
-        <div class="flex-1" />
         <button type="button" class="group self-start cursor-pointer" aria-label={gettext("close")}>
-          <.icon name="hero-x-mark" class="size-5 opacity-40 group-hover:opacity-70" />
+          <.icon name="hero-x-mark-micro" class="size-4 opacity-50 group-hover:opacity-90" />
         </button>
       </div>
     </div>
@@ -99,11 +100,11 @@ defmodule SideboardWeb.CoreComponents do
   """
   attr :rest, :global, include: ~w(href navigate patch method download name value disabled)
   attr :class, :any
-  attr :variant, :string, values: ~w(primary)
+  attr :variant, :string, values: ~w(primary ghost)
   slot :inner_block, required: true
 
   def button(%{rest: rest} = assigns) do
-    variants = %{"primary" => "btn-primary", nil => "btn-primary btn-soft"}
+    variants = %{"primary" => "btn-primary", "ghost" => "btn-ghost", nil => "btn-outline"}
 
     assigns =
       assign_new(assigns, :class, fn ->
@@ -244,7 +245,7 @@ defmodule SideboardWeb.CoreComponents do
     ~H"""
     <div class="fieldset mb-2">
       <label for={@id}>
-        <span :if={@label} class="label mb-1">{@label}</span>
+        <span :if={@label} class="label mb-1.5 text-sm font-semibold text-base-content">{@label}</span>
         <select
           id={@id}
           name={@name}
@@ -265,7 +266,7 @@ defmodule SideboardWeb.CoreComponents do
     ~H"""
     <div class="fieldset mb-2">
       <label for={@id}>
-        <span :if={@label} class="label mb-1">{@label}</span>
+        <span :if={@label} class="label mb-1.5 text-sm font-semibold text-base-content">{@label}</span>
         <textarea
           id={@id}
           name={@name}
@@ -286,7 +287,7 @@ defmodule SideboardWeb.CoreComponents do
     ~H"""
     <div class="fieldset mb-2">
       <label for={@id}>
-        <span :if={@label} class="label mb-1">{@label}</span>
+        <span :if={@label} class="label mb-1.5 text-sm font-semibold text-base-content">{@label}</span>
         <input
           type={@type}
           name={@name}
@@ -323,12 +324,15 @@ defmodule SideboardWeb.CoreComponents do
 
   def header(assigns) do
     ~H"""
-    <header class={[@actions != [] && "flex items-center justify-between gap-6", "pb-4"]}>
-      <div>
-        <h1 class="text-lg font-semibold leading-8">
+    <header class={[
+      @actions != [] && "flex flex-wrap items-center justify-between gap-x-6 gap-y-3",
+      "pb-2"
+    ]}>
+      <div class="min-w-0 space-y-1">
+        <h1 class="font-display text-[28px] font-bold leading-tight tracking-tight">
           {render_slot(@inner_block)}
         </h1>
-        <p :if={@subtitle != []} class="text-sm text-base-content/70">
+        <p :if={@subtitle != []} class="text-[15px] text-base-content/65">
           {render_slot(@subtitle)}
         </p>
       </div>
@@ -369,7 +373,7 @@ defmodule SideboardWeb.CoreComponents do
       end
 
     ~H"""
-    <table class="table table-zebra">
+    <table class="table">
       <thead>
         <tr>
           <th :for={col <- @col}>{col[:label]}</th>
@@ -425,6 +429,118 @@ defmodule SideboardWeb.CoreComponents do
       </li>
     </ul>
     """
+  end
+
+  @doc """
+  A shell command on a dark strip with a Copy button.
+  """
+  attr :id, :string, required: true
+  attr :command, :string, required: true
+
+  def copy_command(assigns) do
+    ~H"""
+    <div class="flex items-center gap-3 rounded-xl bg-[#191a2c] text-[#e7e8ff] pl-4 pr-2 py-2 font-mono text-[13px]">
+      <code id={@id} class="flex-1 overflow-x-auto whitespace-nowrap py-1">{@command}</code>
+      <button
+        type="button"
+        class="btn btn-xs border-0 bg-white/10 text-white hover:bg-white/20 shrink-0"
+        phx-click={JS.dispatch("sideboard:copy", to: "##{@id}")}
+      >
+        Copy
+      </button>
+    </div>
+    """
+  end
+
+  @doc """
+  The Sideboard mark: two boards side by side, cobalt for people and
+  tangerine for agents. `wordmark` adds the name beside it.
+  """
+  attr :class, :any, default: "size-7"
+  attr :wordmark, :boolean, default: false
+
+  def logo(assigns) do
+    ~H"""
+    <span class="inline-flex items-center gap-2">
+      <svg viewBox="0 0 32 32" class={["shrink-0", @class]} aria-hidden="true">
+        <rect x="11" y="3" width="18" height="22" rx="6" class="fill-secondary" />
+        <rect x="3" y="7" width="18" height="22" rx="6" class="fill-primary" />
+        <rect x="7.5" y="13" width="9" height="2.2" rx="1.1" class="fill-primary-content" />
+        <rect
+          x="7.5"
+          y="18"
+          width="6"
+          height="2.2"
+          rx="1.1"
+          class="fill-primary-content"
+          opacity=".75"
+        />
+      </svg>
+      <span :if={@wordmark} class="font-display text-xl font-extrabold tracking-tight">
+        sideboard
+      </span>
+    </span>
+    """
+  end
+
+  @doc """
+  A person (round, initials or photo) or an agent (square, tangerine,
+  sparkle). Keep this the one place avatars are drawn so the two always
+  look different.
+  """
+  attr :name, :string, required: true
+  attr :kind, :atom, default: :user, values: [:user, :agent]
+  attr :src, :string, default: nil
+  attr :size, :string, default: "md", values: ~w(xs sm md lg)
+  attr :class, :any, default: nil
+  attr :rest, :global
+
+  def avatar(%{kind: :agent} = assigns) do
+    ~H"""
+    <span class={["sb-avatar-agent", avatar_size(@size), @class]} title={@name} {@rest}>
+      <.icon name="hero-sparkles-solid" class={avatar_icon(@size)} />
+      <span class="sr-only">{@name}</span>
+    </span>
+    """
+  end
+
+  def avatar(assigns) do
+    assigns = assign(assigns, :color, avatar_color(assigns.name))
+
+    ~H"""
+    <span class={["sb-avatar overflow-hidden", avatar_size(@size), @color, @class]} {@rest}>
+      <img :if={@src} src={@src} alt="" class="size-full object-cover" />
+      <span :if={!@src} aria-hidden="true">{initials(@name)}</span>
+      <span class="sr-only">{@name}</span>
+    </span>
+    """
+  end
+
+  defp avatar_size("xs"), do: "size-5 text-[9px]"
+  defp avatar_size("sm"), do: "size-6 text-[10px]"
+  defp avatar_size("md"), do: "size-8 text-xs"
+  defp avatar_size("lg"), do: "size-11 text-sm"
+
+  defp avatar_icon("xs"), do: "size-3"
+  defp avatar_icon("sm"), do: "size-3.5"
+  defp avatar_icon("md"), do: "size-4"
+  defp avatar_icon("lg"), do: "size-6"
+
+  @avatar_colors ~w(bg-[#7c5cfa] bg-[#0ea5a4] bg-[#0284c7] bg-[#db2777] bg-[#16a34a] bg-[#9333ea])
+
+  defp avatar_color(name),
+    do: Enum.at(@avatar_colors, :erlang.phash2(name, length(@avatar_colors)))
+
+  @doc """
+  Up to two initials from a name or email.
+  """
+  def initials(name) do
+    name
+    |> to_string()
+    |> String.split(~r/[\s@.]+/, trim: true)
+    |> Enum.take(2)
+    |> Enum.map_join(&String.first/1)
+    |> String.upcase()
   end
 
   @doc """

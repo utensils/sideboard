@@ -26,7 +26,14 @@ the person you're working for asks for something else.
 ## 2. Use the workspace theme
 
 Call `get_theme` and paste its `css` into your `<style>` first, then build on
-the custom properties instead of hard-coding colors and fonts:
+the custom properties instead of hard-coding colors and fonts. The default
+theme is friendly and bright: white pages, a cobalt primary, a tangerine
+accent, rounded corners and generous spacing. Load its fonts from Google Fonts
+in your `<head>` (the theme falls back to system fonts if you don't):
+
+```html
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Figtree:wght@400..700&display=swap">
+```
 
 ```css
 body {
@@ -35,6 +42,7 @@ body {
   color: var(--sb-color-text);
   font: 16px/1.6 var(--sb-font-sans);
 }
+h1, h2, h3 { font-family: var(--sb-font-display); letter-spacing: -0.01em; line-height: 1.15; }
 main { max-width: var(--sb-page-width); margin: 0 auto; padding: var(--sb-space-8) var(--sb-space-4); }
 .card { background: var(--sb-color-surface); border: 1px solid var(--sb-color-border); border-radius: var(--sb-radius); }
 ```
@@ -42,6 +50,8 @@ main { max-width: var(--sb-page-width); margin: 0 auto; padding: var(--sb-space-
 - The theme already switches colors for dark mode with
   `prefers-color-scheme`. Never set only a background or only a text color;
   set both from tokens so dark mode stays readable.
+- `--sb-font-display` is for headings and big numbers only; body text,
+  tables and labels use `--sb-font-sans`.
 - Charts: use `--sb-chart-1` … `--sb-chart-5` in order. Read them in JS with
   `getComputedStyle(document.documentElement).getPropertyValue("--sb-chart-1").trim()`.
 
