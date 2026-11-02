@@ -58,7 +58,7 @@ defmodule SideboardWeb.TokenLive.Index do
                 name={@form[:scopes].name <> "[]"}
                 value={scope}
                 checked={scope in (@form[:scopes].value || [])}
-                class="checkbox checkbox-sm"
+                class="checkbox checkbox-sm checkbox-success"
               />
               <span class="font-mono text-sm">{scope}</span>
             </label>
