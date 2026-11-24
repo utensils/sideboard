@@ -158,21 +158,45 @@ defmodule Sideboard.Orgs do
   an organization always keeps at least one owner.
   """
   def update_member_role(%Scope{} = scope, membership_id, role) do
-    with {:ok, role} <- to_role(role),
-         :ok <- Policy.authorize(scope, :manage_members),
-         {:ok, membership} <- get_membership(scope, membership_id),
-         :ok <- check_owner_change(scope, membership, role) do
-      membership |> Membership.changeset(%{role: role}) |> Repo.update() |> broadcast_membership()
+    with {:ok, role} <- to_role(role) do
+      change_membership(scope, membership_id, role)
     end
   end
 
   def remove_member(%Scope{} = scope, membership_id) do
-    with :ok <- Policy.authorize(scope, :manage_members),
-         {:ok, membership} <- get_membership(scope, membership_id),
-         :ok <- check_owner_change(scope, membership, nil) do
-      membership |> Repo.delete() |> broadcast_membership()
+    change_membership(scope, membership_id, nil)
+  end
+
+  defp change_membership(scope, membership_id, role) do
+    with :ok <- Policy.authorize(scope, :manage_members) do
+      Repo.transact(fn -> change_membership_under_lock(scope, membership_id, role) end)
+      |> broadcast_membership()
     end
   end
+
+  defp change_membership_under_lock(scope, membership_id, role) do
+    # All role changes in this workspace queue on the same row. Read the
+    # actor, target and owner count only after previous writers commit.
+    Repo.one(
+      from o in Organization,
+        where: o.id == ^Scope.org_id(scope),
+        select: o.id,
+        lock: "FOR NO KEY UPDATE"
+    )
+
+    current = %{scope | role: membership_role(scope)}
+
+    with :ok <- Policy.authorize(current, :manage_members),
+         {:ok, member} <- get_membership(current, membership_id),
+         :ok <- check_owner_change(current, member, role) do
+      persist_role(member, role)
+    end
+  end
+
+  defp persist_role(member, nil), do: Repo.delete(member)
+
+  defp persist_role(member, role),
+    do: member |> Membership.changeset(%{role: role}) |> Repo.update()
 
   defp check_owner_change(scope, membership, new_role) do
     touches_owner = membership.role == :owner or new_role == :owner
