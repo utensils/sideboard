@@ -102,7 +102,7 @@ defmodule SideboardWeb.ArtifactLive.Index do
         >
           <.icon name="hero-user-plus-micro" class="size-4" /> Invite
         </.link>
-        <.link navigate={~p"/o/#{@org_slug}/connections"} class="btn btn-primary">
+        <.link :if={@can_write} navigate={~p"/o/#{@org_slug}/connections"} class="btn btn-primary">
           <.icon name="hero-sparkles-micro" class="size-4" /> Connect an agent
         </.link>
       </div>
@@ -125,7 +125,8 @@ defmodule SideboardWeb.ArtifactLive.Index do
           <.onboarding
             :if={@q == "" && is_nil(@folder) && is_nil(@tag)}
             mcp_url={@mcp_url}
-            org_slug={@org_slug}
+            scope={@current_scope}
+            can_write={@can_write}
           />
           <div
             :if={@q != "" || @folder || @tag}
@@ -211,7 +212,8 @@ defmodule SideboardWeb.ArtifactLive.Index do
   end
 
   attr :mcp_url, :string, required: true
-  attr :org_slug, :string, required: true
+  attr :scope, :any, required: true
+  attr :can_write, :boolean, required: true
 
   defp onboarding(assigns) do
     ~H"""
@@ -221,12 +223,16 @@ defmodule SideboardWeb.ArtifactLive.Index do
         <.avatar name="Agent" kind={:agent} size="lg" class="-ml-2 ring-4 ring-base-200" />
       </div>
       <h2 class="font-display text-3xl font-bold tracking-tight">Welcome to your workspace</h2>
-      <p class="text-base-content/65 max-w-xl">
+      <p :if={!@can_write} id="reviewer-onboarding" class="text-base-content/65 max-w-xl">
+        Your team’s plans will appear here when an editor publishes one. Open a plan to read it,
+        select a passage to leave feedback, or reply to an existing comment.
+      </p>
+      <p :if={@can_write} class="text-base-content/65 max-w-xl">
         Agents publish reports, explainers and dashboards here. You and your team review,
-        comment and edit them together. Three steps to get started:
+        comment and edit them together.
       </p>
 
-      <ol class="space-y-4 pt-2">
+      <ol :if={@can_write} class="space-y-4 pt-2">
         <li class="sb-card p-6 flex gap-4 ring-4 ring-primary/10 border-primary/40">
           <span class="grid place-items-center size-9 rounded-xl bg-primary text-primary-content font-display font-bold shrink-0">
             1
@@ -244,7 +250,10 @@ defmodule SideboardWeb.ArtifactLive.Index do
             />
             <p class="text-sm text-base-content/65">
               Other clients: add a remote MCP server with the URL <code class="font-mono text-base-content">{@mcp_url}</code>.
-              Prefer a token? <.link navigate={~p"/o/#{@org_slug}/tokens"} class="link link-primary">Create an API token</.link>.
+              Prefer a token? <.link
+                navigate={~p"/o/#{@scope.org.slug}/tokens"}
+                class="link link-primary"
+              >Create an API token</.link>.
             </p>
           </div>
         </li>
@@ -262,17 +271,28 @@ defmodule SideboardWeb.ArtifactLive.Index do
             </p>
           </div>
         </li>
-        <li class="sb-card p-6 flex flex-wrap items-center gap-4">
+        <li
+          :if={Policy.can?(@scope, :manage_members)}
+          class="sb-card p-6 flex flex-wrap items-center gap-4"
+        >
           <span class="grid place-items-center size-9 rounded-xl bg-success/15 text-success font-display font-bold shrink-0">
             3
           </span>
           <div class="flex-1 min-w-[14rem]">
             <h3 class="font-display text-xl font-semibold">Bring your team</h3>
             <p class="text-sm text-base-content/65">
-              Make a team workspace and invite people to review and comment.
+              {if @scope.org.personal,
+                do: "Create a shared workspace for your team’s plans.",
+                else: "Invite teammates to review and comment in this workspace."}
             </p>
           </div>
-          <.link navigate={~p"/orgs/new"} class="btn btn-outline">Create a team workspace</.link>
+          <.link :if={@scope.org.personal} navigate={~p"/orgs/new"} class="btn btn-outline">Create a team workspace</.link>
+          <.link
+            :if={!@scope.org.personal}
+            id="onboarding-invite"
+            navigate={~p"/o/#{@scope.org.slug}/settings/members"}
+            class="btn btn-outline"
+          >Invite teammates</.link>
         </li>
       </ol>
     </div>
