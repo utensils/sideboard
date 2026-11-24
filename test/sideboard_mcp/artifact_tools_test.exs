@@ -91,6 +91,18 @@ defmodule SideboardMCP.ArtifactToolsTest do
     {:ok, %{"folders" => [%{"path" => "Reports"}]}} = MCP.call(token, "list_folders")
   end
 
+  test "search returns a continuation and preserves the page count", %{scope: scope, token: token} do
+    for _ <- 1..3, do: artifact_fixture(scope)
+
+    assert {:ok, %{"count" => 2, "total" => 3, "next_page" => 2, "results" => first}} =
+             MCP.call(token, "search_artifacts", %{"limit" => 2})
+
+    assert {:ok, %{"count" => 1, "next_page" => nil, "results" => [last]}} =
+             MCP.call(token, "search_artifacts", %{"limit" => 2, "page" => 2})
+
+    refute last["id"] in Enum.map(first, & &1["id"])
+  end
+
   test "metadata updates", %{scope: scope, token: token} do
     folder = folder_fixture(scope, name: "Archive")
     artifact = artifact_fixture(scope, folder_id: folder.id, tags: ["old"])

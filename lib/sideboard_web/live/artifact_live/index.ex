@@ -187,6 +187,25 @@ defmodule SideboardWeb.ArtifactLive.Index do
           </div>
         </article>
       </div>
+      <nav
+        :if={@q != "" && (@page > 1 || @next_page)}
+        aria-label="Search pages"
+        class="mt-6 flex items-center justify-center gap-4"
+      >
+        <.link
+          :if={@page > 1}
+          id="previous-page"
+          class="btn btn-outline"
+          patch={~p"/o/#{@org_slug}?#{Map.put(@filters, "page", @page - 1)}"}
+        >Previous</.link>
+        <span>Page {@page}</span>
+        <.link
+          :if={@next_page}
+          id="next-page"
+          class="btn btn-outline"
+          patch={~p"/o/#{@org_slug}?#{Map.put(@filters, "page", @next_page)}"}
+        >Next</.link>
+      </nav>
     </Layouts.app>
     """
   end
@@ -333,23 +352,37 @@ defmodule SideboardWeb.ArtifactLive.Index do
     q = params["q"] |> to_string() |> String.trim() |> String.slice(0, 200)
     folder_id = folder && folder.id
 
-    {artifacts, snippets} =
+    page = page_number(params["page"])
+
+    {artifacts, snippets, count, next_page} =
       if q == "" do
-        {Library.list_artifacts(scope, folder_id: folder_id, tag: tag), %{}}
+        artifacts = Library.list_artifacts(scope, folder_id: folder_id, tag: tag)
+        {artifacts, %{}, length(artifacts), nil}
       else
-        hits =
-          Library.search_artifacts(scope, q,
+        result =
+          Library.search_artifacts_page(scope, q,
+            page: page,
             folder_id: folder_id,
             tags: List.wrap(tag),
             limit: 50,
             highlight: true
           )
 
-        {Enum.map(hits, &elem(&1, 0)), Map.new(hits, fn {a, snippet} -> {a.id, snippet} end)}
+        {Enum.map(result.results, &elem(&1, 0)),
+         Map.new(result.results, fn {a, snippet} -> {a.id, snippet} end), result.total,
+         result.next_page}
       end
 
     socket
-    |> assign(folder: folder, tag: tag, q: q, snippets: snippets, count: length(artifacts))
+    |> assign(
+      folder: folder,
+      tag: tag,
+      q: q,
+      snippets: snippets,
+      count: count,
+      page: page,
+      next_page: next_page
+    )
     |> stream(:artifacts, artifacts, reset: true)
   end
 
@@ -381,6 +414,15 @@ defmodule SideboardWeb.ArtifactLive.Index do
         {:noreply, put_flash(socket, :error, "You can't create folders in this workspace.")}
     end
   end
+
+  defp page_number(value) when is_binary(value) and byte_size(value) <= 10 do
+    case Integer.parse(value) do
+      {page, ""} when page > 0 -> page
+      _ -> 1
+    end
+  end
+
+  defp page_number(_), do: 1
 
   defp assign_folders(socket) do
     folders = Library.list_folders(socket.assigns.current_scope)

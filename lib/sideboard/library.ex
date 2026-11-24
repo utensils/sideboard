@@ -214,30 +214,46 @@ defmodule Sideboard.Library do
   `{:match | :text, string}` segments for the UI to mark up (never HTML).
   """
   def search_artifacts(%Scope{} = scope, query, opts \\ []) do
+    search_artifacts_page(scope, query, opts).results
+  end
+
+  @doc "Returns one page of matching artifacts, the total count and the next page number."
+  def search_artifacts_page(%Scope{} = scope, query, opts) do
     if Policy.can?(scope, :read) do
       terms = search_terms(query)
       limit = opts |> Keyword.get(:limit, 20) |> min(50) |> max(1)
+      page = max(Keyword.get(opts, :page, 1), 1)
 
-      from(a in Artifact,
-        join: v in Version,
-        on: v.id == a.current_version_id,
-        where: a.org_id == ^Scope.org_id(scope),
-        limit: ^limit,
-        preload: [:tags]
-      )
-      |> filter_terms(terms)
-      |> rank_and_snippet(terms)
-      |> filter_folder(opts[:folder_id])
-      |> filter_tags(opts[:tags] || [])
-      |> Repo.all()
-      |> Enum.map(fn {artifact, snippet} ->
-        segments = highlight_segments(snippet || "")
+      matches =
+        from(a in Artifact,
+          join: v in Version,
+          on: v.id == a.current_version_id,
+          where: a.org_id == ^Scope.org_id(scope)
+        )
+        |> filter_terms(terms)
+        |> filter_folder(opts[:folder_id])
+        |> filter_tags(opts[:tags] || [])
 
-        {artifact,
-         if(opts[:highlight], do: segments, else: Enum.map_join(segments, &elem(&1, 1)))}
-      end)
+      total = Repo.aggregate(matches, :count)
+      offset = min((page - 1) * limit, total)
+
+      results =
+        matches
+        |> rank_and_snippet(terms)
+        |> limit(^limit)
+        |> offset(^offset)
+        |> preload(:tags)
+        |> Repo.all()
+        |> Enum.map(fn {artifact, snippet} ->
+          segments = highlight_segments(snippet || "")
+
+          {artifact,
+           if(opts[:highlight], do: segments, else: Enum.map_join(segments, &elem(&1, 1)))}
+        end)
+
+      %{results: results, total: total, next_page: if(page * limit < total, do: page + 1)}
     else
-      []
+      %{results: [], total: 0, next_page: nil}
     end
   end
 
@@ -291,7 +307,8 @@ defmodule Sideboard.Library do
             ^q,
             ^q
           ),
-        desc: a.updated_at
+        desc: a.updated_at,
+        desc: a.id
       ],
       select:
         {a,
