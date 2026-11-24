@@ -2,7 +2,7 @@
 
 A shared space for agent-made HTML artifacts. AI agents publish reports,
 explainers and dashboards over MCP; people and agents view, comment on and edit
-them together, with every change versioned.
+them together. Each saved HTML edit creates a version.
 
 ## Setup
 
@@ -71,14 +71,37 @@ agents are listed, and can be disconnected, under **Connected agents**
 Either way the agent acts as you in that one workspace, limited to the scopes
 you approved and to your role.
 
+## Review your first plan together
+
+1. Open the workspace switcher and choose your team workspace, or select **New team workspace** to start one. Use the same workspace when authorizing your agent.
+2. Open **Connect an agent**, copy the command for this installation, and authorize artifact reads and writes. Ask the agent to “Publish a Sideboard artifact called Launch plan with an owner, a target date, and three milestones.”
+3. Leave the library open while the agent publishes. Open **Launch plan** when it appears, or search for its title. Check the owner and date in the document.
+4. Choose **Invite** in the team library. Invite a teammate as a **viewer**. They should open the invitation while signed in with the invited email address.
+5. As the reviewer, select a milestone in the plan, choose **Comment on selection**, and ask for a change. As the editor, open **Comments**, reply, and use **Edit → Edit text** to make the change.
+6. Choose **Review & save**, inspect the diff, add a summary, and save the version. Resolve the thread after checking the change. Open **History** to compare the two versions.
+
+| Workspace role | What the person can do |
+| --- | --- |
+| Viewer | Read artifacts, start and reply to comments, and resolve threads. |
+| Editor | Also publish and edit artifacts, restore versions, and manage public links. |
+| Admin | Also invite and manage members and configure workspace settings and the artifact theme. |
+| Owner | Also grant or remove the owner role. A workspace must retain an owner. |
+
 ## Working with artifacts
 
 - **Edit text** edits the document in place (its scripts are paused so you
   edit what was written, not what it drew). **Edit code** opens the HTML with
   a live preview. Saving shows the diff first; if someone saved meanwhile you
   can view their changes, merge, or discard yours.
-- **History** lists every version with who made it; view, compare or restore
-  any of them (restoring adds a new version).
+- To recover unsaved code, reopen **Edit code** and choose **Resume draft** by
+  its base version and save time. Each tab has a private draft. Resuming a draft
+  that is still open elsewhere makes a copy. If a teammate published a newer
+  version, compare and merge before saving. Recovery includes changes that
+  reached the server and passed preview validation.
+- **History** records the HTML at publication and after each saved edit. View or
+  compare snapshots, or restore an earlier snapshot as a new HTML version.
+  The title, description, folder, and tags always reflect their current
+  values, including when you view or restore an earlier version.
 - **Comments**: select text in the artifact to anchor a comment. Agents read
   and answer comments over MCP, and new ones appear live.
 - **Share** makes a read-only link anyone can open without signing in.
@@ -103,19 +126,35 @@ Deploy the first time with `fly deploy --ha=false`, or Fly creates two
 machines. `fly deploy` runs migrations before starting the new version;
 `/healthz` reports whether the database answers.
 
+When first upgrading to per-tab drafts (migration
+`20261124170137_isolate_and_recover_artifact_drafts`), drain old application
+instances before running the migration, then start the new release. The
+migration changes the unique index the old editor uses to save previews.
+Existing drafts survive and can be resumed in the new editor.
+
 Merging a release-please PR deploys the release: the `release-please`
 workflow runs `flyctl deploy` from the new tag. It needs a `FLY_API_TOKEN`
 secret (`fly tokens create deploy`) in the repository or its `production`
 environment.
 
-Production email isn't configured yet, so magic-link sign-in won't send.
-Use GitHub or Google sign-in until a Swoosh adapter is set up.
+For invitations, magic links and account email changes, configure a verified sender
+in Resend and set the Fly secrets `RESEND_API_KEY` and `MAIL_FROM` (the verified
+sender address). With both secrets omitted the app can still serve OAuth and
+password logins, but email delivery is unavailable.
+
+After deploying, open **Workspace settings → Members**, invite a test recipient,
+and open the email as that same account to verify the workspace and role.
+If delivery fails, check the sender verification and API key, then use **Resend**
+on the pending invitation. Resending retains the expiry and any existing link.
+Use **Revoke** to invalidate all links for the invitation.
 
 ## Checks
 
 ```sh
 mix precommit         # compile --warnings-as-errors, format, credo --strict, test
 ```
+
+Run the [Chrome regression tests](test/browser/README.md) to check interactions in a real browser.
 
 See `CLAUDE.md` for conventions. Commits follow Conventional Commits;
 release-please maintains `CHANGELOG.md` and the version in `mix.exs`.

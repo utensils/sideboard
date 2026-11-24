@@ -214,30 +214,46 @@ defmodule Sideboard.Library do
   `{:match | :text, string}` segments for the UI to mark up (never HTML).
   """
   def search_artifacts(%Scope{} = scope, query, opts \\ []) do
+    search_artifacts_page(scope, query, opts).results
+  end
+
+  @doc "Returns one page of matching artifacts, the total count and the next page number."
+  def search_artifacts_page(%Scope{} = scope, query, opts) do
     if Policy.can?(scope, :read) do
       terms = search_terms(query)
       limit = opts |> Keyword.get(:limit, 20) |> min(50) |> max(1)
+      page = max(Keyword.get(opts, :page, 1), 1)
 
-      from(a in Artifact,
-        join: v in Version,
-        on: v.id == a.current_version_id,
-        where: a.org_id == ^Scope.org_id(scope),
-        limit: ^limit,
-        preload: [:tags]
-      )
-      |> filter_terms(terms)
-      |> rank_and_snippet(terms)
-      |> filter_folder(opts[:folder_id])
-      |> filter_tags(opts[:tags] || [])
-      |> Repo.all()
-      |> Enum.map(fn {artifact, snippet} ->
-        segments = highlight_segments(snippet || "")
+      matches =
+        from(a in Artifact,
+          join: v in Version,
+          on: v.id == a.current_version_id,
+          where: a.org_id == ^Scope.org_id(scope)
+        )
+        |> filter_terms(terms)
+        |> filter_folder(opts[:folder_id])
+        |> filter_tags(opts[:tags] || [])
 
-        {artifact,
-         if(opts[:highlight], do: segments, else: Enum.map_join(segments, &elem(&1, 1)))}
-      end)
+      total = Repo.aggregate(matches, :count)
+      offset = min((page - 1) * limit, total)
+
+      results =
+        matches
+        |> rank_and_snippet(terms)
+        |> limit(^limit)
+        |> offset(^offset)
+        |> preload(:tags)
+        |> Repo.all()
+        |> Enum.map(fn {artifact, snippet} ->
+          segments = highlight_segments(snippet || "")
+
+          {artifact,
+           if(opts[:highlight], do: segments, else: Enum.map_join(segments, &elem(&1, 1)))}
+        end)
+
+      %{results: results, total: total, next_page: if(page * limit < total, do: page + 1)}
     else
-      []
+      %{results: [], total: 0, next_page: nil}
     end
   end
 
@@ -291,7 +307,8 @@ defmodule Sideboard.Library do
             ^q,
             ^q
           ),
-        desc: a.updated_at
+        desc: a.updated_at,
+        desc: a.id
       ],
       select:
         {a,
@@ -474,36 +491,63 @@ defmodule Sideboard.Library do
   end
 
   @doc """
-  Changes title, description, folder or tags. Takes `base_version` like
-  content edits, so metadata written against a stale read is rejected too, but
-  does not create a version.
+  Changes title, description, folder or tags. Both the HTML version and the
+  metadata revision must match the caller's read. Legacy calls without a
+  revision target the initial metadata revision. A successful metadata write
+  advances its revision independently of HTML history.
   """
-  def update_artifact(%Scope{} = scope, artifact_id, base_version, attrs)
-      when is_integer(base_version) do
+  def update_artifact(
+        %Scope{} = scope,
+        artifact_id,
+        base_version,
+        attrs,
+        base_metadata_revision \\ 1
+      )
+      when is_integer(base_version) and is_integer(base_metadata_revision) do
     attrs = stringify(attrs)
 
     with :ok <- Policy.authorize(scope, :write),
          :ok <- check_folder(scope, attrs) do
-      Repo.transact(fn -> do_update_artifact(scope, artifact_id, base_version, attrs) end)
-      |> handle_stale(scope, artifact_id, base_version)
+      result =
+        Repo.transact(fn ->
+          do_update_artifact(scope, artifact_id, base_version, attrs, base_metadata_revision)
+        end)
+
+      with {:ok, artifact} <- handle_stale(result, scope, artifact_id, base_version) do
+        broadcast_library_change(artifact)
+        {:ok, artifact}
+      end
     end
   end
 
-  defp do_update_artifact(scope, artifact_id, base_version, attrs) do
+  defp do_update_artifact(scope, artifact_id, base_version, attrs, revision) do
     with {:ok, artifact} <- lock_artifact(scope, artifact_id),
-         :ok <- check_base(artifact, base_version) do
+         :ok <- check_base(artifact, base_version),
+         :ok <- check_metadata_revision(artifact, revision) do
       artifact
       |> Repo.preload(:tags)
       |> Artifact.changeset(attrs)
       |> put_tags(scope, attrs)
+      |> Ecto.Changeset.put_change(:metadata_revision, revision + 1)
       |> Repo.update()
     end
+  end
+
+  defp check_metadata_revision(%Artifact{metadata_revision: revision}, revision), do: :ok
+
+  defp check_metadata_revision(artifact, base) do
+    {:error,
+     {:metadata_conflict,
+      %{base_metadata_revision: base, current_metadata_revision: artifact.metadata_revision}}}
   end
 
   def delete_artifact(%Scope{} = scope, artifact_id) do
     with :ok <- Policy.authorize(scope, :write),
          {:ok, artifact} <- fetch(scope, Artifact, artifact_id) do
-      Repo.delete(artifact)
+      with {:ok, deleted} <- Repo.delete(artifact) do
+        broadcast_library_change(deleted)
+        {:ok, deleted}
+      end
     end
   end
 
@@ -723,34 +767,102 @@ defmodule Sideboard.Library do
 
   ## Drafts
 
-  @doc """
-  Saves the caller's unsaved HTML for an artifact so the usercontent origin
-  can serve it as a preview. Overwrites their previous draft. Needs `:write`
-  and a person (agents don't preview).
-  """
-  def put_draft(%Scope{user: %{id: user_id}} = scope, artifact_id, html) when is_binary(html) do
+  # Existing preview callers share a single slot per user and artifact.
+  @legacy_session "00000000-0000-0000-0000-000000000000"
+
+  def put_draft(scope, artifact_id, html),
+    do: put_draft(scope, artifact_id, html, @legacy_session, nil)
+
+  @doc "Saves this editor's private draft and its published baseline for preview and recovery."
+  def put_draft(
+        %Scope{user: %{id: user_id}} = scope,
+        artifact_id,
+        html,
+        session_key,
+        base_version,
+        comparing \\ false
+      )
+      when is_binary(html) do
     with :ok <- Policy.authorize(scope, :write),
          {:ok, artifact} <- fetch(scope, Artifact, artifact_id) do
-      %Draft{org_id: artifact.org_id, artifact_id: artifact.id, user_id: user_id}
+      %Draft{
+        org_id: artifact.org_id,
+        artifact_id: artifact.id,
+        user_id: user_id,
+        session_key: session_key,
+        base_version: base_version,
+        comparing: comparing
+      }
       |> Draft.changeset(%{html: html})
       |> Repo.insert(
-        on_conflict: {:replace, [:html, :updated_at]},
-        conflict_target: [:artifact_id, :user_id],
+        on_conflict: {:replace, [:html, :base_version, :comparing, :updated_at]},
+        conflict_target: [:artifact_id, :user_id, :session_key],
         returning: true
       )
     end
   end
 
-  def delete_draft(%Scope{user: %{id: user_id}} = scope, artifact_id) do
-    with {:ok, id} <- cast_id(artifact_id) do
-      Repo.delete_all(
-        from d in Draft,
-          where:
-            d.artifact_id == ^id and d.user_id == ^user_id and d.org_id == ^Scope.org_id(scope)
+  @doc "Lists only the caller's saved drafts, without loading the documents."
+  def list_drafts(scope, artifact_id) do
+    if Policy.can?(scope, :write) do
+      from(d in owned_drafts(scope, artifact_id),
+        order_by: [desc: d.updated_at, desc: d.id],
+        select: map(d, [:id, :updated_at, :base_version])
       )
+      |> Repo.all()
+    else
+      []
+    end
+  end
+
+  @doc """
+  Moves a saved draft into a new editing session. If its original editor is
+  still open, copy the draft instead so each tab retains its own preview.
+  """
+  def resume_draft(scope, artifact_id, id, session_key, active_sessions) do
+    with :ok <- Policy.authorize(scope, :write),
+         {:ok, id} <- cast_id(id) do
+      Repo.transact(fn ->
+        copy_or_move_draft(scope, artifact_id, id, session_key, active_sessions)
+      end)
+    end
+  end
+
+  defp copy_or_move_draft(scope, artifact_id, id, session_key, active_sessions) do
+    query = from(d in owned_drafts(scope, artifact_id), where: d.id == ^id, lock: "FOR UPDATE")
+
+    with %Draft{} = draft <- Repo.one(query),
+         {:ok, copy} <-
+           put_draft(
+             scope,
+             artifact_id,
+             draft.html,
+             session_key,
+             draft.base_version,
+             draft.comparing
+           ) do
+      unless draft.session_key in active_sessions, do: Repo.delete!(draft)
+      {:ok, copy}
+    else
+      nil -> {:error, :not_found}
+      error -> error
+    end
+  end
+
+  def delete_draft(scope, artifact_id, session_key \\ @legacy_session) do
+    with {:ok, id} <- cast_id(artifact_id) do
+      from(d in owned_drafts(scope, id), where: d.session_key == ^session_key)
+      |> Repo.delete_all()
 
       :ok
     end
+  end
+
+  defp owned_drafts(%Scope{user: %{id: user_id}} = scope, artifact_id) do
+    from d in Draft,
+      where:
+        d.artifact_id == ^artifact_id and d.user_id == ^user_id and
+          d.org_id == ^Scope.org_id(scope)
   end
 
   @doc """
@@ -769,6 +881,16 @@ defmodule Sideboard.Library do
 
   ## PubSub
 
+  def subscribe_library(%Scope{} = scope) do
+    with :ok <- Policy.authorize(scope, :read) do
+      Phoenix.PubSub.subscribe(Sideboard.PubSub, "library:#{Scope.org_id(scope)}")
+    end
+  end
+
+  def broadcast_library_change(%Artifact{org_id: org_id}) do
+    Phoenix.PubSub.broadcast(Sideboard.PubSub, "library:#{org_id}", :library_changed)
+  end
+
   def artifact_topic(artifact_id), do: "artifact:#{artifact_id}"
 
   @doc """
@@ -781,6 +903,8 @@ defmodule Sideboard.Library do
   end
 
   defp broadcast_version({:ok, %Artifact{} = artifact} = result) do
+    broadcast_library_change(artifact)
+
     Phoenix.PubSub.broadcast(
       Sideboard.PubSub,
       artifact_topic(artifact.id),
@@ -793,6 +917,8 @@ defmodule Sideboard.Library do
   defp broadcast_version(result), do: result
 
   defp broadcast_share({:ok, %Artifact{} = artifact} = result) do
+    broadcast_library_change(artifact)
+
     Phoenix.PubSub.broadcast(
       Sideboard.PubSub,
       artifact_topic(artifact.id),

@@ -12,7 +12,7 @@ defmodule Sideboard.Accounts.UserNotifier do
     email =
       new()
       |> to(recipient)
-      |> from({"Sideboard", "contact@example.com"})
+      |> from(Mailer.sender())
       |> subject(subject)
       |> text_body(body)
 

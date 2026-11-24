@@ -112,6 +112,28 @@ defmodule Sideboard.Orgs do
 
   ## Memberships
 
+  def membership_role(%Scope{user: %{id: user_id}, org: %{id: org_id}}) do
+    Repo.one(
+      from m in Membership, where: m.user_id == ^user_id and m.org_id == ^org_id, select: m.role
+    )
+  end
+
+  def subscribe_memberships(%User{id: id}) do
+    Phoenix.PubSub.subscribe(Sideboard.PubSub, "user:#{id}:memberships")
+  end
+
+  defp broadcast_membership({:ok, membership} = result) do
+    Phoenix.PubSub.broadcast(
+      Sideboard.PubSub,
+      "user:#{membership.user_id}:memberships",
+      {:membership_changed, membership.org_id}
+    )
+
+    result
+  end
+
+  defp broadcast_membership(result), do: result
+
   def list_members(%Scope{} = scope) do
     with :ok <- Policy.authorize(scope, :read) do
       from(m in Membership,
@@ -136,21 +158,45 @@ defmodule Sideboard.Orgs do
   an organization always keeps at least one owner.
   """
   def update_member_role(%Scope{} = scope, membership_id, role) do
-    with {:ok, role} <- to_role(role),
-         :ok <- Policy.authorize(scope, :manage_members),
-         {:ok, membership} <- get_membership(scope, membership_id),
-         :ok <- check_owner_change(scope, membership, role) do
-      membership |> Membership.changeset(%{role: role}) |> Repo.update()
+    with {:ok, role} <- to_role(role) do
+      change_membership(scope, membership_id, role)
     end
   end
 
   def remove_member(%Scope{} = scope, membership_id) do
-    with :ok <- Policy.authorize(scope, :manage_members),
-         {:ok, membership} <- get_membership(scope, membership_id),
-         :ok <- check_owner_change(scope, membership, nil) do
-      Repo.delete(membership)
+    change_membership(scope, membership_id, nil)
+  end
+
+  defp change_membership(scope, membership_id, role) do
+    with :ok <- Policy.authorize(scope, :manage_members) do
+      Repo.transact(fn -> change_membership_under_lock(scope, membership_id, role) end)
+      |> broadcast_membership()
     end
   end
+
+  defp change_membership_under_lock(scope, membership_id, role) do
+    # All role changes in this workspace queue on the same row. Read the
+    # actor, target and owner count only after previous writers commit.
+    Repo.one(
+      from o in Organization,
+        where: o.id == ^Scope.org_id(scope),
+        select: o.id,
+        lock: "FOR NO KEY UPDATE"
+    )
+
+    current = %{scope | role: membership_role(scope)}
+
+    with :ok <- Policy.authorize(current, :manage_members),
+         {:ok, member} <- get_membership(current, membership_id),
+         :ok <- check_owner_change(current, member, role) do
+      persist_role(member, role)
+    end
+  end
+
+  defp persist_role(member, nil), do: Repo.delete(member)
+
+  defp persist_role(member, role),
+    do: member |> Membership.changeset(%{role: role}) |> Repo.update()
 
   defp check_owner_change(scope, membership, new_role) do
     touches_owner = membership.role == :owner or new_role == :owner
@@ -208,9 +254,51 @@ defmodule Sideboard.Orgs do
       {token, changeset} = Invitation.build(Scope.org_id(scope), scope.user.id, attrs)
 
       with {:ok, invitation} <- Repo.insert(changeset) do
-        OrgNotifier.deliver_invitation(invitation, scope.org, scope.user, url_fun.(token))
-        {:ok, invitation}
+        deliver_invitation(scope, invitation, url_fun.(token))
       end
+    end
+  end
+
+  @doc "Resends a pending invitation without invalidating previously emailed links."
+  def resend_invitation(%Scope{} = scope, invitation_id, url_fun) do
+    with :ok <- Policy.authorize(scope, :manage_members) do
+      query =
+        from(i in Invitation,
+          where: i.org_id == ^Scope.org_id(scope) and i.id == ^invitation_id,
+          where: is_nil(i.accepted_at) and i.expires_at > ^DateTime.utc_now()
+        )
+
+      case Repo.one(query) do
+        nil ->
+          {:error, :not_found}
+
+        invitation ->
+          # The original raw token is never stored. Authenticate the same invitation
+          # hash on resend, so retries share its expiry and revocation state.
+          token =
+            Phoenix.Token.sign(SideboardWeb.Endpoint, "invitation-resend", invitation.token_hash)
+
+          deliver_invitation(scope, invitation, url_fun.(token))
+      end
+    end
+  end
+
+  defp deliver_invitation(scope, invitation, url) do
+    result = OrgNotifier.deliver_invitation(invitation, scope.org, scope.user, url)
+    pending = from(i in Invitation, where: i.id == ^invitation.id and is_nil(i.accepted_at))
+
+    case result do
+      {:ok, _} ->
+        Repo.update_all(pending, set: [delivery_status: :sent])
+        {:ok, %{invitation | delivery_status: :sent}}
+
+      {:error, _reason} ->
+        # A failed retry does not undo a previously accepted delivery.
+        Repo.update_all(from(i in pending, where: i.delivery_status != :sent),
+          set: [delivery_status: :failed]
+        )
+
+        {:error, :delivery_failed}
     end
   end
 
@@ -227,18 +315,30 @@ defmodule Sideboard.Orgs do
   Looks up a pending, unexpired invitation by its raw token.
   """
   def get_invitation_by_token(token) when is_binary(token) do
-    with {:ok, raw} <- Base.url_decode64(token, padding: false),
+    with {:ok, hash} <- invitation_hash(token),
          %Invitation{} = invitation <-
            Repo.one(
              from i in Invitation,
                where:
-                 i.token_hash == ^Invitation.hash(raw) and is_nil(i.accepted_at) and
+                 i.token_hash == ^hash and is_nil(i.accepted_at) and
                    i.expires_at > ^DateTime.utc_now(),
                preload: [:org, :invited_by]
            ) do
       {:ok, invitation}
     else
       _ -> {:error, :not_found}
+    end
+  end
+
+  defp invitation_hash(token) do
+    case Base.url_decode64(token, padding: false) do
+      {:ok, raw} when byte_size(raw) == 32 ->
+        {:ok, Invitation.hash(raw)}
+
+      _ ->
+        Phoenix.Token.verify(SideboardWeb.Endpoint, "invitation-resend", token,
+          max_age: 7 * 86_400
+        )
     end
   end
 

@@ -1,14 +1,15 @@
 defmodule Sideboard.Library.Draft do
   @moduledoc """
-  Someone's unsaved HTML for an artifact, kept only so the usercontent origin
-  can serve the code editor's live preview. Saving goes through versions;
-  drafts are overwritten freely and never become history.
+  An editing session’s private, recoverable HTML preview and its published baseline.
   """
   use Ecto.Schema
   import Ecto.Changeset
 
   schema "artifact_drafts" do
     field :html, :string
+    field :session_key, Ecto.UUID
+    field :base_version, :integer
+    field :comparing, :boolean, default: false
     field :org_id, :id
     field :artifact_id, :id
     field :user_id, :id

@@ -102,7 +102,7 @@ defmodule SideboardWeb.ArtifactLive.Index do
         >
           <.icon name="hero-user-plus-micro" class="size-4" /> Invite
         </.link>
-        <.link navigate={~p"/o/#{@org_slug}/connections"} class="btn btn-primary">
+        <.link :if={@can_write} navigate={~p"/o/#{@org_slug}/connections"} class="btn btn-primary">
           <.icon name="hero-sparkles-micro" class="size-4" /> Connect an agent
         </.link>
       </div>
@@ -125,7 +125,8 @@ defmodule SideboardWeb.ArtifactLive.Index do
           <.onboarding
             :if={@q == "" && is_nil(@folder) && is_nil(@tag)}
             mcp_url={@mcp_url}
-            org_slug={@org_slug}
+            scope={@current_scope}
+            can_write={@can_write}
           />
           <div
             :if={@q != "" || @folder || @tag}
@@ -187,12 +188,32 @@ defmodule SideboardWeb.ArtifactLive.Index do
           </div>
         </article>
       </div>
+      <nav
+        :if={@q != "" && (@page > 1 || @next_page)}
+        aria-label="Search pages"
+        class="mt-6 flex items-center justify-center gap-4"
+      >
+        <.link
+          :if={@page > 1}
+          id="previous-page"
+          class="btn btn-outline"
+          patch={~p"/o/#{@org_slug}?#{Map.put(@filters, "page", @page - 1)}"}
+        >Previous</.link>
+        <span>Page {@page}</span>
+        <.link
+          :if={@next_page}
+          id="next-page"
+          class="btn btn-outline"
+          patch={~p"/o/#{@org_slug}?#{Map.put(@filters, "page", @next_page)}"}
+        >Next</.link>
+      </nav>
     </Layouts.app>
     """
   end
 
   attr :mcp_url, :string, required: true
-  attr :org_slug, :string, required: true
+  attr :scope, :any, required: true
+  attr :can_write, :boolean, required: true
 
   defp onboarding(assigns) do
     ~H"""
@@ -202,12 +223,16 @@ defmodule SideboardWeb.ArtifactLive.Index do
         <.avatar name="Agent" kind={:agent} size="lg" class="-ml-2 ring-4 ring-base-200" />
       </div>
       <h2 class="font-display text-3xl font-bold tracking-tight">Welcome to your workspace</h2>
-      <p class="text-base-content/65 max-w-xl">
+      <p :if={!@can_write} id="reviewer-onboarding" class="text-base-content/65 max-w-xl">
+        Your team’s plans will appear here when an editor publishes one. Open a plan to read it,
+        select a passage to leave feedback, or reply to an existing comment.
+      </p>
+      <p :if={@can_write} class="text-base-content/65 max-w-xl">
         Agents publish reports, explainers and dashboards here. You and your team review,
-        comment and edit them together. Three steps to get started:
+        comment and edit them together.
       </p>
 
-      <ol class="space-y-4 pt-2">
+      <ol :if={@can_write} class="space-y-4 pt-2">
         <li class="sb-card p-6 flex gap-4 ring-4 ring-primary/10 border-primary/40">
           <span class="grid place-items-center size-9 rounded-xl bg-primary text-primary-content font-display font-bold shrink-0">
             1
@@ -225,7 +250,10 @@ defmodule SideboardWeb.ArtifactLive.Index do
             />
             <p class="text-sm text-base-content/65">
               Other clients: add a remote MCP server with the URL <code class="font-mono text-base-content">{@mcp_url}</code>.
-              Prefer a token? <.link navigate={~p"/o/#{@org_slug}/tokens"} class="link link-primary">Create an API token</.link>.
+              Prefer a token? <.link
+                navigate={~p"/o/#{@scope.org.slug}/tokens"}
+                class="link link-primary"
+              >Create an API token</.link>.
             </p>
           </div>
         </li>
@@ -243,17 +271,28 @@ defmodule SideboardWeb.ArtifactLive.Index do
             </p>
           </div>
         </li>
-        <li class="sb-card p-6 flex flex-wrap items-center gap-4">
+        <li
+          :if={Policy.can?(@scope, :manage_members)}
+          class="sb-card p-6 flex flex-wrap items-center gap-4"
+        >
           <span class="grid place-items-center size-9 rounded-xl bg-success/15 text-success font-display font-bold shrink-0">
             3
           </span>
           <div class="flex-1 min-w-[14rem]">
             <h3 class="font-display text-xl font-semibold">Bring your team</h3>
             <p class="text-sm text-base-content/65">
-              Make a team workspace and invite people to review and comment.
+              {if @scope.org.personal,
+                do: "Create a shared workspace for your team’s plans.",
+                else: "Invite teammates to review and comment in this workspace."}
             </p>
           </div>
-          <.link navigate={~p"/orgs/new"} class="btn btn-outline">Create a team workspace</.link>
+          <.link :if={@scope.org.personal} navigate={~p"/orgs/new"} class="btn btn-outline">Create a team workspace</.link>
+          <.link
+            :if={!@scope.org.personal}
+            id="onboarding-invite"
+            navigate={~p"/o/#{@scope.org.slug}/settings/members"}
+            class="btn btn-outline"
+          >Invite teammates</.link>
         </li>
       </ol>
     </div>
@@ -296,6 +335,8 @@ defmodule SideboardWeb.ArtifactLive.Index do
   def mount(_params, _session, socket) do
     scope = socket.assigns.current_scope
 
+    if connected?(socket), do: Library.subscribe_library(scope)
+
     {:ok,
      socket
      |> assign(
@@ -311,31 +352,58 @@ defmodule SideboardWeb.ArtifactLive.Index do
 
   @impl true
   def handle_params(params, _url, socket) do
+    {:noreply, socket |> assign(:filters, params) |> load_artifacts()}
+  end
+
+  @impl true
+  def handle_info(:library_changed, socket) do
+    {:noreply,
+     socket
+     |> assign_folders()
+     |> assign(:tags, Library.list_tags(socket.assigns.current_scope))
+     |> load_artifacts()}
+  end
+
+  defp load_artifacts(socket) do
+    params = socket.assigns.filters
     scope = socket.assigns.current_scope
     folder = Enum.find(socket.assigns.folders, &(to_string(&1.id) == params["folder"]))
     tag = if params["tag"] not in [nil, ""], do: params["tag"]
     q = params["q"] |> to_string() |> String.trim() |> String.slice(0, 200)
     folder_id = folder && folder.id
 
-    {artifacts, snippets} =
+    page = page_number(params["page"])
+
+    {artifacts, snippets, count, next_page} =
       if q == "" do
-        {Library.list_artifacts(scope, folder_id: folder_id, tag: tag), %{}}
+        artifacts = Library.list_artifacts(scope, folder_id: folder_id, tag: tag)
+        {artifacts, %{}, length(artifacts), nil}
       else
-        hits =
-          Library.search_artifacts(scope, q,
+        result =
+          Library.search_artifacts_page(scope, q,
+            page: page,
             folder_id: folder_id,
             tags: List.wrap(tag),
             limit: 50,
             highlight: true
           )
 
-        {Enum.map(hits, &elem(&1, 0)), Map.new(hits, fn {a, snippet} -> {a.id, snippet} end)}
+        {Enum.map(result.results, &elem(&1, 0)),
+         Map.new(result.results, fn {a, snippet} -> {a.id, snippet} end), result.total,
+         result.next_page}
       end
 
-    {:noreply,
-     socket
-     |> assign(folder: folder, tag: tag, q: q, snippets: snippets, count: length(artifacts))
-     |> stream(:artifacts, artifacts, reset: true)}
+    socket
+    |> assign(
+      folder: folder,
+      tag: tag,
+      q: q,
+      snippets: snippets,
+      count: count,
+      page: page,
+      next_page: next_page
+    )
+    |> stream(:artifacts, artifacts, reset: true)
   end
 
   @impl true
@@ -366,6 +434,15 @@ defmodule SideboardWeb.ArtifactLive.Index do
         {:noreply, put_flash(socket, :error, "You can't create folders in this workspace.")}
     end
   end
+
+  defp page_number(value) when is_binary(value) and byte_size(value) <= 10 do
+    case Integer.parse(value) do
+      {page, ""} when page > 0 -> page
+      _ -> 1
+    end
+  end
+
+  defp page_number(_), do: 1
 
   defp assign_folders(socket) do
     folders = Library.list_folders(socket.assigns.current_scope)

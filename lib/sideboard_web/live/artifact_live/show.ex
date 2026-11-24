@@ -206,6 +206,39 @@ defmodule SideboardWeb.ArtifactLive.Show do
         </button>
       </header>
 
+      <section
+        :if={@mode == :code && !@dirty && @has_saved_drafts}
+        id="draft-recovery"
+        aria-label="Saved drafts"
+        class="mx-4 sm:mx-6 mt-4 rounded-xl border border-base-300 bg-base-100 p-4"
+      >
+        <h2 class="text-sm font-semibold">Your saved drafts</h2>
+        <ul id="saved-drafts" phx-update="stream" class="mt-2 space-y-1">
+          <li
+            :for={{id, draft} <- @streams.saved_drafts}
+            id={id}
+            class="flex items-center gap-3 text-sm"
+          >
+            <span class="flex-1">
+              {if draft.base_version,
+                do: "From v#{draft.base_version}",
+                else: "Original version unknown"} ·
+              <time datetime={DateTime.to_iso8601(draft.updated_at)}>
+                {Calendar.strftime(draft.updated_at, "%Y-%m-%d %H:%M:%S UTC")}
+              </time>
+            </span>
+            <button
+              id={"resume-draft-#{draft.id}"}
+              class="btn btn-sm btn-outline"
+              phx-click="resume_draft"
+              phx-value-id={draft.id}
+            >
+              Resume draft
+            </button>
+          </li>
+        </ul>
+      </section>
+
       <div
         :if={@conflict}
         id="conflict-alert"
@@ -340,6 +373,10 @@ defmodule SideboardWeb.ArtifactLive.Show do
             reply_form={@reply_form}
           />
 
+          <p :if={@panel == :history} id="history-scope" class="text-sm text-base-content/70">
+            History records the artifact’s HTML. Restoring a version keeps the current title,
+            description, folder, and tags.
+          </p>
           <ol :if={@panel == :history} id="history-panel" class="flex-1 min-h-0 overflow-y-auto">
             <li
               :for={{v, i} <- Enum.with_index(@versions)}
@@ -417,14 +454,24 @@ defmodule SideboardWeb.ArtifactLive.Show do
         </aside>
       </div>
 
-      <dialog :if={@share_open} id="share-dialog" class="modal modal-open">
+      <dialog
+        :if={@share_open}
+        id="share-dialog"
+        class="modal"
+        aria-labelledby="share-dialog-title"
+        phx-hook="ModalDialog"
+        phx-mounted={JS.ignore_attributes("open")}
+        data-dismiss="close_share"
+      >
         <div class="modal-box max-w-md rounded-3xl p-7">
           <div class="flex items-start gap-3">
             <span class="grid place-items-center size-10 rounded-xl bg-primary/10 text-primary shrink-0">
               <.icon name="hero-link" class="size-5" />
             </span>
             <div>
-              <h3 class="font-display text-xl font-bold">Share a read-only link</h3>
+              <h3 id="share-dialog-title" class="font-display text-xl font-bold">
+                Share a read-only link
+              </h3>
               <p class="text-sm text-base-content/70 mt-1">
                 Anyone with the link can view the current version without signing in. They can't see comments or history.
               </p>
@@ -466,15 +513,23 @@ defmodule SideboardWeb.ArtifactLive.Show do
             </button>
           </div>
           <div class="modal-action">
-            <button class="btn btn-sm btn-outline" phx-click="share_dialog">Done</button>
+            <button class="btn btn-sm btn-outline" phx-click="close_share">Done</button>
           </div>
         </div>
-        <div class="modal-backdrop bg-neutral/30" phx-click="share_dialog"></div>
+        <div class="modal-backdrop bg-neutral/30" phx-click="close_share"></div>
       </dialog>
 
-      <dialog :if={@diff} id="diff-dialog" class="modal modal-open">
+      <dialog
+        :if={@diff}
+        id="diff-dialog"
+        class="modal"
+        aria-labelledby="diff-dialog-title"
+        phx-hook="ModalDialog"
+        phx-mounted={JS.ignore_attributes("open")}
+        data-dismiss="close_diff"
+      >
         <div class="modal-box max-w-5xl rounded-3xl">
-          <h3 class="font-display text-xl font-bold mb-4">{@diff.title}</h3>
+          <h3 id="diff-dialog-title" class="font-display text-xl font-bold mb-4">{@diff.title}</h3>
           <.line_diff id="diff-lines" hunks={@diff.hunks} />
           <div class="modal-action">
             <button class="btn btn-sm btn-outline" phx-click="close_diff">Close</button>
@@ -483,9 +538,19 @@ defmodule SideboardWeb.ArtifactLive.Show do
         <div class="modal-backdrop bg-neutral/30" phx-click="close_diff"></div>
       </dialog>
 
-      <dialog :if={@review} id="review-dialog" class="modal modal-open">
+      <dialog
+        :if={@review}
+        id="review-dialog"
+        class="modal"
+        aria-labelledby="review-dialog-title"
+        phx-hook="ModalDialog"
+        phx-mounted={JS.ignore_attributes("open")}
+        data-dismiss="close_review"
+      >
         <div class="modal-box max-w-5xl rounded-3xl">
-          <h3 class="font-display text-xl font-bold">Save as v{@base_version + 1}</h3>
+          <h3 id="review-dialog-title" class="font-display text-xl font-bold">
+            Save as v{@base_version + 1}
+          </h3>
           <p :if={@mode == :text} class="text-sm text-base-content/70 mt-1">
             Text edits save the document as your browser sees it, so the first save can include small formatting changes as well as yours.
           </p>
@@ -572,6 +637,57 @@ defmodule SideboardWeb.ArtifactLive.Show do
     end
   end
 
+  def handle_event(
+        "resume_draft",
+        %{"id" => id},
+        %{assigns: %{mode: :code, dirty: false}} = socket
+      ) do
+    %{current_scope: scope, artifact: artifact, draft_session: session} = socket.assigns
+    active = Presence.editing_sessions(artifact.id, scope.user.id)
+
+    case Library.resume_draft(scope, artifact.id, id, session, active) do
+      {:ok, draft} ->
+        base = draft.base_version || artifact.current_version_number
+
+        socket =
+          assign(socket,
+            base_version: base,
+            editor_key: "resume-#{draft.id}",
+            draft: draft.html,
+            dirty: true,
+            frame_url: UserContent.draft_url(draft)
+          )
+
+        cond do
+          is_nil(draft.base_version) ->
+            {:noreply,
+             socket
+             |> assign(theirs: current_html(scope, artifact, base))
+             |> put_flash(
+               :info,
+               "This older draft has no recorded base version. Compare it to the latest version before saving."
+             )}
+
+          base < artifact.current_version_number ->
+            {:noreply, new_version(socket, artifact, artifact.current_version_number)}
+
+          draft.comparing ->
+            {:noreply, assign(socket, theirs: current_html(scope, artifact, base))}
+
+          true ->
+            {:noreply, socket}
+        end
+
+      {:error, _} ->
+        {:noreply,
+         socket
+         |> load_saved_drafts()
+         |> put_flash(:error, "That draft is no longer available.")}
+    end
+  end
+
+  def handle_event("resume_draft", _params, socket), do: {:noreply, socket}
+
   def handle_event("text_dirty", _params, %{assigns: %{mode: :text}} = socket),
     do: {:noreply, assign(socket, dirty: true)}
 
@@ -588,9 +704,9 @@ defmodule SideboardWeb.ArtifactLive.Show do
       when is_binary(html) do
     socket = assign(socket, draft: html, dirty: true)
 
-    case Library.put_draft(socket.assigns.current_scope, socket.assigns.artifact.id, html) do
+    case save_preview(socket, html, socket.assigns.base_version, socket.assigns.theirs != nil) do
       {:ok, draft} -> {:noreply, assign(socket, frame_url: UserContent.draft_url(draft))}
-      {:error, _} -> {:noreply, put_flash(socket, :error, "That draft is too large to preview.")}
+      {:error, reason} -> {:noreply, put_flash(socket, :error, draft_error(reason))}
     end
   end
 
@@ -617,7 +733,7 @@ defmodule SideboardWeb.ArtifactLive.Show do
 
     case Library.create_version(scope, artifact.id, base, attrs) do
       {:ok, artifact} ->
-        Library.delete_draft(scope, artifact.id)
+        delete_session_draft(socket)
 
         {:noreply,
          socket
@@ -637,8 +753,7 @@ defmodule SideboardWeb.ArtifactLive.Show do
   end
 
   def handle_event("discard", _params, socket) do
-    scope = socket.assigns.current_scope
-    if socket.assigns.mode == :code, do: Library.delete_draft(scope, socket.assigns.artifact.id)
+    delete_session_draft(socket)
 
     {:noreply, socket |> reset_editing() |> refresh(socket.assigns.artifact)}
   end
@@ -702,7 +817,10 @@ defmodule SideboardWeb.ArtifactLive.Show do
   ## Sharing
 
   def handle_event("share_dialog", _params, socket),
-    do: {:noreply, assign(socket, share_open: !socket.assigns.share_open)}
+    do: {:noreply, assign(socket, share_open: true)}
+
+  def handle_event("close_share", _params, socket),
+    do: {:noreply, assign(socket, share_open: false)}
 
   def handle_event("toggle_share", _params, socket) do
     %{current_scope: scope, artifact: artifact} = socket.assigns
@@ -854,6 +972,13 @@ defmodule SideboardWeb.ArtifactLive.Show do
     assign(socket, artifact: artifact, conflict: conflict)
   end
 
+  defp new_version(%{assigns: %{mode: :view, viewing: selected}} = socket, artifact, _number)
+       when is_integer(selected) do
+    socket
+    |> assign(artifact: artifact, page_title: artifact.title)
+    |> load_versions()
+  end
+
   defp new_version(%{assigns: %{mode: :view}} = socket, artifact, _number),
     do: refresh(socket, artifact)
 
@@ -935,7 +1060,10 @@ defmodule SideboardWeb.ArtifactLive.Show do
       %{current_scope: scope, artifact: artifact} = socket.assigns
 
       Presence.update(self(), Presence.topic(artifact.id), "user:#{scope.user.id}", fn meta ->
-        %{meta | action: action}
+        Map.merge(meta, %{
+          action: action,
+          draft_session: if(action == :editing, do: socket.assigns.draft_session)
+        })
       end)
     end
 
@@ -948,16 +1076,17 @@ defmodule SideboardWeb.ArtifactLive.Show do
 
     socket
     |> close_panel()
-    |> track_action(:editing)
     |> reset_editing()
     |> assign(
       mode: :text,
       base_version: artifact.current_version_number,
+      draft_session: Ecto.UUID.generate(),
       edit_secret: secret,
       frame_url: UserContent.version_url(current_version_ref(artifact), {:edit, secret}),
       viewing: nil,
       panel: nil
     )
+    |> track_action(:editing)
   end
 
   defp start_editing(socket, :code) do
@@ -965,17 +1094,39 @@ defmodule SideboardWeb.ArtifactLive.Show do
 
     socket
     |> close_panel()
-    |> track_action(:editing)
     |> reset_editing()
     |> assign(
       mode: :code,
+      draft_session: Ecto.UUID.generate(),
       base_version: artifact.current_version_number,
       editor_key: artifact.current_version_number,
       frame_url: UserContent.version_url(current_version_ref(artifact)),
       viewing: nil,
       panel: nil
     )
+    |> track_action(:editing)
+    |> load_saved_drafts()
   end
+
+  defp load_saved_drafts(socket) do
+    drafts = Library.list_drafts(socket.assigns.current_scope, socket.assigns.artifact.id)
+
+    socket
+    |> assign(has_saved_drafts: drafts != [])
+    |> stream(:saved_drafts, drafts, reset: true)
+  end
+
+  defp save_preview(socket, html, base, comparing) do
+    %{current_scope: scope, artifact: artifact, draft_session: session} = socket.assigns
+    Library.put_draft(scope, artifact.id, html, session, base, comparing)
+  end
+
+  defp delete_session_draft(%{assigns: %{draft_session: session}} = socket)
+       when is_binary(session) do
+    Library.delete_draft(socket.assigns.current_scope, socket.assigns.artifact.id, session)
+  end
+
+  defp delete_session_draft(_socket), do: :ok
 
   # Asks the editor for the person's HTML; it arrives as "text_html" or
   # "code_submit" and `collected/2` finishes `action`.
@@ -989,23 +1140,27 @@ defmodule SideboardWeb.ArtifactLive.Show do
 
   defp collected(%{assigns: %{collecting: :merge}} = socket, html) do
     %{current_scope: scope, artifact: artifact, conflict: conflict} = socket.assigns
-    theirs = current_html(scope, artifact, conflict.current_version)
 
-    {:ok, draft} = Library.put_draft(scope, artifact.id, html)
+    case save_preview(socket, html, conflict.current_version, true) do
+      {:ok, draft} ->
+        assign(socket,
+          mode: :code,
+          base_version: conflict.current_version,
+          editor_key: "merge-#{conflict.current_version}",
+          draft: html,
+          theirs: current_html(scope, artifact, conflict.current_version),
+          edit_secret: nil,
+          conflict: nil,
+          collecting: nil,
+          dirty: true,
+          frame_url: UserContent.draft_url(draft)
+        )
 
-    socket
-    |> assign(
-      mode: :code,
-      base_version: conflict.current_version,
-      editor_key: "merge-#{conflict.current_version}",
-      draft: html,
-      theirs: theirs,
-      edit_secret: nil,
-      conflict: nil,
-      collecting: nil,
-      dirty: true,
-      frame_url: UserContent.draft_url(draft)
-    )
+      {:error, reason} ->
+        socket
+        |> assign(draft: html, dirty: true, collecting: nil)
+        |> put_flash(:error, draft_error(reason))
+    end
   end
 
   defp collected(socket, html) do
@@ -1048,6 +1203,8 @@ defmodule SideboardWeb.ArtifactLive.Show do
     assign(socket,
       mode: :view,
       base_version: nil,
+      draft_session: nil,
+      has_saved_drafts: false,
       edit_secret: nil,
       editor_key: nil,
       dirty: false,
@@ -1119,6 +1276,15 @@ defmodule SideboardWeb.ArtifactLive.Show do
   defp source_label(%{source: :web_text}), do: "text edit"
   defp source_label(%{source: :web_code}), do: "code edit"
   defp source_label(%{source: :restore, restored_from_number: n}), do: "restored v#{n}"
+
+  defp draft_error(%Ecto.Changeset{errors: errors}) do
+    case errors[:html] do
+      {_, [validation: :required]} -> "Enter some HTML to preview this draft."
+      _ -> "This draft exceeds the 5 MB preview limit. Shorten it and try again."
+    end
+  end
+
+  defp draft_error(_reason), do: "This draft could not be saved for preview."
 
   defp changeset_error(changeset) do
     if Keyword.has_key?(changeset.errors, :html),

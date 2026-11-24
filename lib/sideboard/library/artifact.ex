@@ -13,6 +13,7 @@ defmodule Sideboard.Library.Artifact do
     field :title, :string
     field :slug, :string
     field :description, :string
+    field :metadata_revision, :integer, default: 1
     field :current_version_number, :integer, default: 0
     # `:public_link` lets anyone holding `share_token` view the current
     # version, read-only, without signing in.

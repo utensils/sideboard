@@ -10,14 +10,14 @@ defmodule Sideboard.Orgs.OrgNotifier do
     email =
       new()
       |> to(invitation.email)
-      |> from({"Sideboard", "contact@example.com"})
+      |> from(Mailer.sender())
       |> subject("You're invited to #{org.name} on Sideboard")
       |> text_body("""
       Hi,
 
       #{inviter.email} invited you to join #{org.name} on Sideboard as #{invitation.role}.
 
-      Accept the invitation here (the link expires in 7 days):
+      Accept the invitation before #{DateTime.to_iso8601(invitation.expires_at)}:
 
       #{url}
       """)

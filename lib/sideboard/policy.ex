@@ -47,7 +47,7 @@ defmodule Sideboard.Policy do
 
   @spec authorize(Scope.t() | nil, atom()) :: :ok | {:error, :forbidden | :insufficient_scope}
   def authorize(%Scope{org: %{}, role: role} = scope, action)
-      when is_map_key(@min_role, action) do
+      when is_map_key(@min_role, action) and is_map_key(@rank, role) do
     cond do
       @rank[role] < @rank[@min_role[action]] -> {:error, :forbidden}
       scope.grants == nil -> :ok

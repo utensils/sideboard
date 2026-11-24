@@ -12,6 +12,14 @@ defmodule SideboardWeb.Presence do
 
   def topic(artifact_id), do: "presence:artifact:#{artifact_id}"
 
+  @doc "The caller’s currently open editor sessions for this artifact."
+  def editing_sessions(artifact_id, user_id) do
+    case get_by_key(topic(artifact_id), "user:#{user_id}") do
+      %{metas: metas} -> for %{action: :editing, draft_session: key} <- metas, do: key
+      _ -> []
+    end
+  end
+
   @doc """
   Everyone present on an artifact, one entry per person or agent, people
   first. A person with several tabs open counts once, as editing if any tab

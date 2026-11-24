@@ -196,6 +196,32 @@ defmodule Sideboard.LibraryTest do
       assert updated.current_version_number == 1
     end
 
+    test "guards each metadata write and leaves HTML history unchanged", %{scope: scope} do
+      artifact = artifact_fixture(scope, tags: ["draft"])
+      base = artifact.current_version_number
+      revision = artifact.metadata_revision
+
+      assert {:ok, renamed} =
+               Library.update_artifact(scope, artifact.id, base, %{title: "Reviewed"}, revision)
+
+      assert {:error, {:metadata_conflict, %{current_metadata_revision: 2}}} =
+               Library.update_artifact(scope, artifact.id, base, %{tags: ["late"]}, revision)
+
+      assert {:ok, %{tags: [%{name: "draft"}]}} = Library.get_artifact(scope, artifact.id)
+
+      assert {:ok, tagged} =
+               Library.update_artifact(
+                 scope,
+                 artifact.id,
+                 base,
+                 %{tags: ["final"]},
+                 renamed.metadata_revision
+               )
+
+      assert tagged.metadata_revision == 3
+      assert [%{number: ^base}] = Library.list_versions(scope, artifact.id)
+    end
+
     test "rejects a stale base", %{scope: scope} do
       artifact = artifact_fixture(scope)
       {:ok, _} = Library.create_version(scope, artifact.id, 1, %{html: "x", source: :mcp})

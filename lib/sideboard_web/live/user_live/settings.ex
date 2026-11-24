@@ -123,14 +123,31 @@ defmodule SideboardWeb.UserLive.Settings do
 
     case Accounts.change_user_email(user, user_params) do
       %{valid?: true} = changeset ->
-        Accounts.deliver_user_update_email_instructions(
-          Ecto.Changeset.apply_action!(changeset, :insert),
-          user.email,
-          &url(~p"/users/settings/confirm-email/#{&1}")
-        )
+        result =
+          Accounts.deliver_user_update_email_instructions(
+            Ecto.Changeset.apply_action!(changeset, :insert),
+            user.email,
+            &url(~p"/users/settings/confirm-email/#{&1}")
+          )
 
-        info = "A link to confirm your email change has been sent to the new address."
-        {:noreply, socket |> put_flash(:info, info)}
+        case result do
+          {:ok, _} ->
+            {:noreply,
+             put_flash(
+               socket,
+               :info,
+               "A link to confirm your email change has been sent to the new address."
+             )}
+
+          {:error, _} ->
+            {:noreply,
+             socket
+             |> assign(:email_form, to_form(changeset))
+             |> put_flash(
+               :error,
+               "We couldn't send the confirmation email. Check the new address and try again, or ask your administrator to check email delivery."
+             )}
+        end
 
       changeset ->
         {:noreply, assign(socket, :email_form, to_form(changeset, action: :insert))}

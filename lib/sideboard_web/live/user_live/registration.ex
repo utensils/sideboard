@@ -60,19 +60,27 @@ defmodule SideboardWeb.UserLive.Registration do
   def handle_event("save", %{"user" => user_params}, socket) do
     case Accounts.register_user(user_params) do
       {:ok, user} ->
-        {:ok, _} =
-          Accounts.deliver_login_instructions(
-            user,
-            &url(~p"/users/log-in/#{&1}")
-          )
+        result = Accounts.deliver_login_instructions(user, &url(~p"/users/log-in/#{&1}"))
+
+        socket =
+          case result do
+            {:ok, _} ->
+              put_flash(
+                socket,
+                :info,
+                "An email was sent to #{user.email}, please access it to confirm your account."
+              )
+
+            {:error, _} ->
+              put_flash(
+                socket,
+                :error,
+                "Your account was created, but we couldn't send the confirmation email. Ask your administrator to check email delivery, then use Log in with email to request a new link."
+              )
+          end
 
         {:noreply,
-         socket
-         |> put_flash(
-           :info,
-           "An email was sent to #{user.email}, please access it to confirm your account."
-         )
-         |> push_navigate(to: ~p"/users/log-in")}
+         socket |> put_flash(:email, user.email) |> push_navigate(to: ~p"/users/log-in")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign_form(socket, changeset)}

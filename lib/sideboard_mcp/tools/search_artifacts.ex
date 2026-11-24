@@ -18,6 +18,10 @@ defmodule SideboardMCP.Tools.SearchArtifacts do
     field :query, :string, description: "Words to look for; all must appear. Omit to list recent."
     field :folder_id, :integer, description: "Only artifacts directly in this folder"
     field :tags, {:list, :string}, description: "Only artifacts that have all of these tags"
+
+    field :page, :integer,
+      description: "Page number, starting at 1. Use next_page with the same filters and limit."
+
     field :limit, :integer, description: "Maximum results, 1-50 (default 20)"
   end
 
@@ -27,12 +31,20 @@ defmodule SideboardMCP.Tools.SearchArtifacts do
   @impl true
   def execute(params, frame) do
     Reply.authorized(frame, required_action(), fn scope ->
-      opts = [folder_id: params[:folder_id], tags: params[:tags], limit: params[:limit] || 20]
-      hits = Library.search_artifacts(scope, params[:query] || "", opts)
+      opts = [
+        folder_id: params[:folder_id],
+        tags: params[:tags],
+        limit: params[:limit] || 20,
+        page: params[:page] || 1
+      ]
+
+      page = Library.search_artifacts_page(scope, params[:query] || "", opts)
 
       Reply.ok(frame, %{
-        count: length(hits),
-        results: Enum.map(hits, &Present.search_hit(&1, scope))
+        count: length(page.results),
+        total: page.total,
+        next_page: page.next_page,
+        results: Enum.map(page.results, &Present.search_hit(&1, scope))
       })
     end)
   end

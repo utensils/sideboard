@@ -22,13 +22,20 @@ defmodule SideboardWeb.ArtifactComponents do
   attr :src, :string, required: true
   attr :title, :string, required: true
   attr :class, :any, default: nil
+  attr :comments, :boolean, default: true
   attr :secret, :string, default: nil, doc: "the edit-mode frame's message secret"
 
   def artifact_frame(assigns) do
     assigns = assign(assigns, :sandbox, UserContent.sandbox())
 
     ~H"""
-    <div id={@id} phx-hook=".ArtifactFrame" class={@class} data-secret={@secret}>
+    <div
+      id={@id}
+      phx-hook=".ArtifactFrame"
+      class={@class}
+      data-secret={@secret}
+      data-comments={to_string(@comments)}
+    >
       <iframe
         src={@src}
         title={@title}
@@ -67,9 +74,9 @@ defmodule SideboardWeb.ArtifactComponents do
               this.pushEvent("text_dirty", {})
             } else if (data.type === "html" && signed && typeof data.html === "string") {
               this.pushEvent("text_html", {html: data.html})
-            } else if (data.type === "selection" && !secret) {
+            } else if (data.type === "selection" && !secret && this.el.dataset.comments === "true") {
               this.pushEvent("selection", {anchor: this.cleanAnchor(data.anchor)})
-            } else if (data.type === "anchors" && Array.isArray(data.found)) {
+            } else if (data.type === "anchors" && this.el.dataset.comments === "true" && Array.isArray(data.found)) {
               this.pushEvent("anchors_found", {found: data.found.map(String)})
             }
           }

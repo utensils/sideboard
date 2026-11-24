@@ -147,21 +147,15 @@ if config_env() == :prod do
   #
   # Check `Plug.SSL` for all available options in `force_ssl`.
 
-  # ## Configuring the mailer
-  #
-  # In production you need to configure the mailer to use a different adapter.
-  # Here is an example configuration for Mailgun:
-  #
-  #     config :sideboard, Sideboard.Mailer,
-  #       adapter: Swoosh.Adapters.Mailgun,
-  #       api_key: System.get_env("MAILGUN_API_KEY"),
-  #       domain: System.get_env("MAILGUN_DOMAIN")
-  #
-  # Most non-SMTP adapters require an API client. Swoosh supports Req, Hackney,
-  # and Finch out-of-the-box. This configuration is typically done at
-  # compile-time in your config/prod.exs:
-  #
-  #     config :swoosh, :api_client, Swoosh.ApiClient.Req
-  #
-  # See https://swoosh.hexdocs.pm/Swoosh.html#module-installation for details.
+  case {System.get_env("RESEND_API_KEY"), System.get_env("MAIL_FROM")} do
+    {nil, nil} ->
+      config :sideboard, Sideboard.Mailer, adapter: Sideboard.Mailer.Unconfigured
+
+    {key, sender} when is_binary(key) and key != "" and is_binary(sender) and sender != "" ->
+      config :sideboard, Sideboard.Mailer, adapter: Swoosh.Adapters.Resend, api_key: key
+      config :sideboard, :mail_from, sender
+
+    _ ->
+      raise "Set both RESEND_API_KEY and MAIL_FROM to enable outgoing email"
+  end
 end

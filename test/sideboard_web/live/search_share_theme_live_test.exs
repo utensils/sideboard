@@ -9,6 +9,18 @@ defmodule SideboardWeb.SearchShareThemeLiveTest do
   alias SideboardWeb.UserContent
 
   describe "library search" do
+    test "pages through all matching artifacts", %{conn: conn} do
+      scope = org_scope_fixture(:editor)
+      for i <- 1..51, do: artifact_fixture(scope, title: "Roadmap #{i}")
+      {:ok, lv, _} = conn |> log_in_user(scope.user) |> live(~p"/o/#{scope.org.slug}?q=Roadmap")
+      assert has_element?(lv, "header", "51 artifacts")
+      assert length(Floki.find(Floki.parse_fragment!(render(lv)), "#artifacts article")) == 50
+      lv |> element("#next-page") |> render_click()
+      assert has_element?(lv, "#previous-page")
+      refute has_element?(lv, "#next-page")
+      assert length(Floki.find(Floki.parse_fragment!(render(lv)), "#artifacts article")) == 1
+    end
+
     test "shows matches with highlighted, escaped snippets", %{conn: conn} do
       scope = org_scope_fixture(:editor)
 
@@ -63,6 +75,9 @@ defmodule SideboardWeb.SearchShareThemeLiveTest do
 
       assert has_element?(lv, "#shared-title", "Public <report>")
       refute html =~ "Public <report>"
+      assert has_element?(lv, "#artifact-frame[data-comments=false]")
+      lv |> element("#artifact-frame") |> render_hook("selection", %{anchor: %{quote: "report"}})
+      assert has_element?(lv, "#shared-title")
       refute has_element?(lv, "#comments-panel")
       refute has_element?(lv, "#edit-text")
 
