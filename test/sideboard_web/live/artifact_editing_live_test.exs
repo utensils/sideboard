@@ -119,6 +119,28 @@ defmodule SideboardWeb.ArtifactEditingLiveTest do
   end
 
   describe "conflicts" do
+    test "invalid merge buffers keep the conflict and editor available for correction", ctx do
+      lv = open(ctx.conn, ctx.scope, ctx.artifact)
+      lv |> element("#edit-code") |> render_click()
+      editor = element(lv, "[phx-hook='CodeEditor']")
+
+      {:ok, _} =
+        Library.create_version(ctx.scope, ctx.artifact.id, 1, %{html: "<p>New</p>", source: :mcp})
+
+      for {buffer, error} <- [{"", "Enter some HTML"}, {String.duplicate("a", 5_000_001), "5 MB"}] do
+        lv |> element("#conflict-merge") |> render_click()
+        render_hook(editor, "code_submit", %{html: buffer})
+        assert has_element?(lv, "#flash-error", error)
+        assert has_element?(lv, "#conflict-alert", "v1 → v2")
+        assert has_element?(lv, "#editing-badge", "from v1")
+      end
+
+      lv |> element("#conflict-merge") |> render_click()
+      render_hook(editor, "code_submit", %{html: "<p>Fixed</p>"})
+      refute has_element?(lv, "#conflict-alert")
+      assert has_element?(lv, "#editing-badge", "from v2")
+    end
+
     test "a version saved meanwhile is flagged, and merging saves on top of it",
          %{conn: conn} = ctx do
       lv = open(conn, ctx.scope, ctx.artifact)

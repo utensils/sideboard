@@ -590,7 +590,7 @@ defmodule SideboardWeb.ArtifactLive.Show do
 
     case Library.put_draft(socket.assigns.current_scope, socket.assigns.artifact.id, html) do
       {:ok, draft} -> {:noreply, assign(socket, frame_url: UserContent.draft_url(draft))}
-      {:error, _} -> {:noreply, put_flash(socket, :error, "That draft is too large to preview.")}
+      {:error, reason} -> {:noreply, put_flash(socket, :error, draft_error(reason))}
     end
   end
 
@@ -989,23 +989,27 @@ defmodule SideboardWeb.ArtifactLive.Show do
 
   defp collected(%{assigns: %{collecting: :merge}} = socket, html) do
     %{current_scope: scope, artifact: artifact, conflict: conflict} = socket.assigns
-    theirs = current_html(scope, artifact, conflict.current_version)
 
-    {:ok, draft} = Library.put_draft(scope, artifact.id, html)
+    case Library.put_draft(scope, artifact.id, html) do
+      {:ok, draft} ->
+        assign(socket,
+          mode: :code,
+          base_version: conflict.current_version,
+          editor_key: "merge-#{conflict.current_version}",
+          draft: html,
+          theirs: current_html(scope, artifact, conflict.current_version),
+          edit_secret: nil,
+          conflict: nil,
+          collecting: nil,
+          dirty: true,
+          frame_url: UserContent.draft_url(draft)
+        )
 
-    socket
-    |> assign(
-      mode: :code,
-      base_version: conflict.current_version,
-      editor_key: "merge-#{conflict.current_version}",
-      draft: html,
-      theirs: theirs,
-      edit_secret: nil,
-      conflict: nil,
-      collecting: nil,
-      dirty: true,
-      frame_url: UserContent.draft_url(draft)
-    )
+      {:error, reason} ->
+        socket
+        |> assign(draft: html, dirty: true, collecting: nil)
+        |> put_flash(:error, draft_error(reason))
+    end
   end
 
   defp collected(socket, html) do
@@ -1119,6 +1123,15 @@ defmodule SideboardWeb.ArtifactLive.Show do
   defp source_label(%{source: :web_text}), do: "text edit"
   defp source_label(%{source: :web_code}), do: "code edit"
   defp source_label(%{source: :restore, restored_from_number: n}), do: "restored v#{n}"
+
+  defp draft_error(%Ecto.Changeset{errors: errors}) do
+    case errors[:html] do
+      {_, [validation: :required]} -> "Enter some HTML to preview this draft."
+      _ -> "This draft exceeds the 5 MB preview limit. Shorten it and try again."
+    end
+  end
+
+  defp draft_error(_reason), do: "This draft could not be saved for preview."
 
   defp changeset_error(changeset) do
     if Keyword.has_key?(changeset.errors, :html),
