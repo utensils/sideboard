@@ -93,6 +93,11 @@ you approved and to your role.
   edit what was written, not what it drew). **Edit code** opens the HTML with
   a live preview. Saving shows the diff first; if someone saved meanwhile you
   can view their changes, merge, or discard yours.
+- To recover unsaved code, reopen **Edit code** and choose **Resume draft** by
+  its base version and save time. Each tab has a private draft. Resuming a draft
+  that is still open elsewhere makes a copy. If a teammate published a newer
+  version, compare and merge before saving. Recovery includes changes that
+  reached the server and passed preview validation.
 - **History** records the HTML at publication and after each saved edit. View or
   compare snapshots, or restore an earlier snapshot as a new HTML version.
   The title, description, folder, and tags always reflect their current
@@ -120,6 +125,12 @@ you control (ideally a separate one), with a CNAME to `<app>.fly.dev` and
 Deploy the first time with `fly deploy --ha=false`, or Fly creates two
 machines. `fly deploy` runs migrations before starting the new version;
 `/healthz` reports whether the database answers.
+
+When first upgrading to per-tab drafts (migration
+`20261124170137_isolate_and_recover_artifact_drafts`), drain old application
+instances before running the migration, then start the new release. The
+migration changes the unique index the old editor uses to save previews.
+Existing drafts survive and can be resumed in the new editor.
 
 Merging a release-please PR deploys the release: the `release-please`
 workflow runs `flyctl deploy` from the new tag. It needs a `FLY_API_TOKEN`

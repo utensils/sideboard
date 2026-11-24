@@ -767,34 +767,102 @@ defmodule Sideboard.Library do
 
   ## Drafts
 
-  @doc """
-  Saves the caller's unsaved HTML for an artifact so the usercontent origin
-  can serve it as a preview. Overwrites their previous draft. Needs `:write`
-  and a person (agents don't preview).
-  """
-  def put_draft(%Scope{user: %{id: user_id}} = scope, artifact_id, html) when is_binary(html) do
+  # Existing preview callers share a single slot per user and artifact.
+  @legacy_session "00000000-0000-0000-0000-000000000000"
+
+  def put_draft(scope, artifact_id, html),
+    do: put_draft(scope, artifact_id, html, @legacy_session, nil)
+
+  @doc "Saves this editor's private draft and its published baseline for preview and recovery."
+  def put_draft(
+        %Scope{user: %{id: user_id}} = scope,
+        artifact_id,
+        html,
+        session_key,
+        base_version,
+        comparing \\ false
+      )
+      when is_binary(html) do
     with :ok <- Policy.authorize(scope, :write),
          {:ok, artifact} <- fetch(scope, Artifact, artifact_id) do
-      %Draft{org_id: artifact.org_id, artifact_id: artifact.id, user_id: user_id}
+      %Draft{
+        org_id: artifact.org_id,
+        artifact_id: artifact.id,
+        user_id: user_id,
+        session_key: session_key,
+        base_version: base_version,
+        comparing: comparing
+      }
       |> Draft.changeset(%{html: html})
       |> Repo.insert(
-        on_conflict: {:replace, [:html, :updated_at]},
-        conflict_target: [:artifact_id, :user_id],
+        on_conflict: {:replace, [:html, :base_version, :comparing, :updated_at]},
+        conflict_target: [:artifact_id, :user_id, :session_key],
         returning: true
       )
     end
   end
 
-  def delete_draft(%Scope{user: %{id: user_id}} = scope, artifact_id) do
-    with {:ok, id} <- cast_id(artifact_id) do
-      Repo.delete_all(
-        from d in Draft,
-          where:
-            d.artifact_id == ^id and d.user_id == ^user_id and d.org_id == ^Scope.org_id(scope)
+  @doc "Lists only the caller's saved drafts, without loading the documents."
+  def list_drafts(scope, artifact_id) do
+    if Policy.can?(scope, :write) do
+      from(d in owned_drafts(scope, artifact_id),
+        order_by: [desc: d.updated_at, desc: d.id],
+        select: map(d, [:id, :updated_at, :base_version])
       )
+      |> Repo.all()
+    else
+      []
+    end
+  end
+
+  @doc """
+  Moves a saved draft into a new editing session. If its original editor is
+  still open, copy the draft instead so each tab retains its own preview.
+  """
+  def resume_draft(scope, artifact_id, id, session_key, active_sessions) do
+    with :ok <- Policy.authorize(scope, :write),
+         {:ok, id} <- cast_id(id) do
+      Repo.transact(fn ->
+        copy_or_move_draft(scope, artifact_id, id, session_key, active_sessions)
+      end)
+    end
+  end
+
+  defp copy_or_move_draft(scope, artifact_id, id, session_key, active_sessions) do
+    query = from(d in owned_drafts(scope, artifact_id), where: d.id == ^id, lock: "FOR UPDATE")
+
+    with %Draft{} = draft <- Repo.one(query),
+         {:ok, copy} <-
+           put_draft(
+             scope,
+             artifact_id,
+             draft.html,
+             session_key,
+             draft.base_version,
+             draft.comparing
+           ) do
+      unless draft.session_key in active_sessions, do: Repo.delete!(draft)
+      {:ok, copy}
+    else
+      nil -> {:error, :not_found}
+      error -> error
+    end
+  end
+
+  def delete_draft(scope, artifact_id, session_key \\ @legacy_session) do
+    with {:ok, id} <- cast_id(artifact_id) do
+      from(d in owned_drafts(scope, id), where: d.session_key == ^session_key)
+      |> Repo.delete_all()
 
       :ok
     end
+  end
+
+  defp owned_drafts(%Scope{user: %{id: user_id}} = scope, artifact_id) do
+    from d in Draft,
+      where:
+        d.artifact_id == ^artifact_id and d.user_id == ^user_id and
+          d.org_id == ^Scope.org_id(scope)
   end
 
   @doc """

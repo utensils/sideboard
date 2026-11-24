@@ -118,6 +118,117 @@ defmodule SideboardWeb.ArtifactEditingLiveTest do
     end
   end
 
+  describe "draft recovery" do
+    test "restores an abandoned editor at its original base after another publication", ctx do
+      {:ok, saved} =
+        Library.put_draft(ctx.scope, ctx.artifact.id, "<p>Mine</p>", Ecto.UUID.generate(), 1)
+
+      {:ok, _} =
+        Library.create_version(ctx.scope, ctx.artifact.id, 1, %{
+          html: "<p>Theirs</p>",
+          source: :mcp
+        })
+
+      lv = open(ctx.conn, ctx.scope, ctx.artifact)
+      lv |> element("#edit-code") |> render_click()
+      assert has_element?(lv, "#saved-drafts", "From v1")
+      timestamp = DateTime.to_iso8601(saved.updated_at)
+      assert has_element?(lv, "#saved-drafts time[datetime='#{timestamp}']")
+
+      lv |> element("#resume-draft-#{saved.id}") |> render_click()
+      assert has_element?(lv, "#editing-badge", "from v1")
+      assert has_element?(lv, "#conflict-alert", "v1 → v2")
+      refute Repo.get(Draft, saved.id)
+
+      editor = element(lv, "[phx-hook='CodeEditor']")
+      render_hook(editor, "code_init", %{})
+      assert_reply(lv, %{html: "<p>Mine</p>", theirs: nil})
+
+      lv |> element("#conflict-merge") |> render_click()
+      render_hook(editor, "code_submit", %{html: "<p>Mine</p>"})
+      assert has_element?(lv, "#editing-badge", "from v2")
+      element(lv, "[phx-hook='CodeEditor']") |> render_hook("code_init", %{})
+      assert_reply(lv, %{html: "<p>Mine</p>", theirs: "<p>Theirs</p>"})
+    end
+
+    test "a resumed side-by-side edit keeps its comparison document", ctx do
+      {:ok, saved} =
+        Library.put_draft(
+          ctx.scope,
+          ctx.artifact.id,
+          "<p>Partially merged</p>",
+          Ecto.UUID.generate(),
+          1,
+          true
+        )
+
+      lv = open(ctx.conn, ctx.scope, ctx.artifact)
+      lv |> element("#edit-code") |> render_click()
+      lv |> element("#resume-draft-#{saved.id}") |> render_click()
+      element(lv, "[phx-hook='CodeEditor']") |> render_hook("code_init", %{})
+      assert_reply(lv, %{html: "<p>Partially merged</p>", theirs: theirs})
+      assert theirs =~ "Ship in May"
+    end
+
+    test "a draft from before base tracking opens for comparison with the latest version", ctx do
+      {:ok, saved} = Library.put_draft(ctx.scope, ctx.artifact.id, "<p>Legacy</p>")
+      lv = open(ctx.conn, ctx.scope, ctx.artifact)
+      lv |> element("#edit-code") |> render_click()
+      assert has_element?(lv, "#saved-drafts", "Original version unknown")
+      lv |> element("#resume-draft-#{saved.id}") |> render_click()
+      element(lv, "[phx-hook='CodeEditor']") |> render_hook("code_init", %{})
+      assert_reply(lv, %{html: "<p>Legacy</p>", theirs: theirs})
+      assert theirs =~ "Ship in May"
+    end
+
+    test "resuming and saving in one tab leaves another tab's live preview intact", ctx do
+      first = open(ctx.conn, ctx.scope, ctx.artifact)
+      first |> element("#edit-code") |> render_click()
+      first_editor = element(first, "[phx-hook='CodeEditor']")
+      render_hook(first_editor, "code_changed", %{html: "<p>One</p>"})
+      {_, _, first_id, :preview} = frame_token(first)
+
+      second = open(ctx.conn, ctx.scope, ctx.artifact)
+      second |> element("#edit-code") |> render_click()
+      second |> element("#resume-draft-#{first_id}") |> render_click()
+      {_, _, second_id, :preview} = frame_token(second)
+      assert first_id != second_id
+
+      second_editor = element(second, "[phx-hook='CodeEditor']")
+      render_hook(second_editor, "code_changed", %{html: "<p>Two</p>"})
+      assert Repo.get!(Draft, first_id).html == "<p>One</p>"
+      assert Repo.get!(Draft, second_id).html == "<p>Two</p>"
+
+      first |> element("#save-edit") |> render_click()
+      render_hook(first_editor, "code_submit", %{html: "<p>One</p>"})
+      first |> form("#review-form") |> render_submit()
+      refute Repo.get(Draft, first_id)
+      assert Repo.get!(Draft, second_id).html == "<p>Two</p>"
+      assert has_element?(second, "#conflict-alert")
+      second |> element("#discard-edit") |> render_click()
+      refute Repo.get(Draft, second_id)
+    end
+
+    test "only the author sees their recoverable drafts", ctx do
+      {:ok, saved} =
+        Library.put_draft(ctx.scope, ctx.artifact.id, "<p>Private</p>", Ecto.UUID.generate(), 1)
+
+      colleague = member_scope_fixture(ctx.scope.org, :editor)
+      lv = open(log_in_user(ctx.conn, colleague.user), colleague, ctx.artifact)
+      lv |> element("#edit-code") |> render_click()
+      refute has_element?(lv, "#draft-recovery")
+
+      assert {:error, :not_found} =
+               Library.resume_draft(
+                 colleague,
+                 ctx.artifact.id,
+                 saved.id,
+                 Ecto.UUID.generate(),
+                 []
+               )
+    end
+  end
+
   describe "conflicts" do
     test "invalid merge buffers keep the conflict and editor available for correction", ctx do
       lv = open(ctx.conn, ctx.scope, ctx.artifact)
