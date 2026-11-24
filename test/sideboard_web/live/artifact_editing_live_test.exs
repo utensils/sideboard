@@ -218,6 +218,27 @@ defmodule SideboardWeb.ArtifactEditingLiveTest do
       assert has_element?(lv, "#diff-lines tr[data-op='ins']", "Cancelled.")
     end
 
+    test "new publications keep the selected history document open", ctx do
+      lv = open(ctx.conn, ctx.scope, ctx.artifact)
+      lv |> element("#toggle-history") |> render_click()
+      lv |> element("#version-1 button", "v1") |> render_click()
+      selected = frame_token(lv)
+
+      {:ok, latest} =
+        Library.create_version(ctx.scope, ctx.artifact.id, 2, %{
+          html: "<p>Later</p>",
+          source: :mcp
+        })
+
+      assert has_element?(lv, "#viewing-old", "Viewing v1")
+      assert has_element?(lv, "#viewing-old", "current version is v3")
+      assert has_element?(lv, "#version-3")
+      assert frame_token(lv) == selected
+      lv |> element("#back-to-current") |> render_click()
+      assert {_, _, current_id, :view} = frame_token(lv)
+      assert current_id == latest.current_version_id
+    end
+
     test "restores an old version as a new one", %{conn: conn} = ctx do
       lv = open(conn, ctx.scope, ctx.artifact)
       lv |> element("#toggle-history") |> render_click()

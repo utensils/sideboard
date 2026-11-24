@@ -854,6 +854,13 @@ defmodule SideboardWeb.ArtifactLive.Show do
     assign(socket, artifact: artifact, conflict: conflict)
   end
 
+  defp new_version(%{assigns: %{mode: :view, viewing: selected}} = socket, artifact, _number)
+       when is_integer(selected) do
+    socket
+    |> assign(artifact: artifact, page_title: artifact.title)
+    |> load_versions()
+  end
+
   defp new_version(%{assigns: %{mode: :view}} = socket, artifact, _number),
     do: refresh(socket, artifact)
 
