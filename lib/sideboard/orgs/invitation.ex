@@ -17,6 +17,10 @@ defmodule Sideboard.Orgs.Invitation do
     field :expires_at, :utc_datetime
     field :accepted_at, :utc_datetime
 
+    field :delivery_status, Ecto.Enum,
+      values: [:unknown, :pending, :sent, :failed],
+      default: :pending
+
     belongs_to :org, Sideboard.Orgs.Organization
     belongs_to :invited_by, Sideboard.Accounts.User
 

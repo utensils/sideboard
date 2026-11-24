@@ -108,8 +108,16 @@ workflow runs `flyctl deploy` from the new tag. It needs a `FLY_API_TOKEN`
 secret (`fly tokens create deploy`) in the repository or its `production`
 environment.
 
-Production email isn't configured yet, so magic-link sign-in won't send.
-Use GitHub or Google sign-in until a Swoosh adapter is set up.
+For invitations, magic links and account email changes, configure a verified sender
+in Resend and set the Fly secrets `RESEND_API_KEY` and `MAIL_FROM` (the verified
+sender address). With both secrets omitted the app can still serve OAuth and
+password logins, but email delivery is unavailable.
+
+After deploying, open **Workspace settings → Members**, invite a test recipient,
+and open the email as that same account to verify the workspace and role.
+If delivery fails, check the sender verification and API key, then use **Resend**
+on the pending invitation. Resending retains the expiry and any existing link.
+Use **Revoke** to invalidate all links for the invitation.
 
 ## Checks
 

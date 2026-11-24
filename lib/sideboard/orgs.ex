@@ -230,9 +230,51 @@ defmodule Sideboard.Orgs do
       {token, changeset} = Invitation.build(Scope.org_id(scope), scope.user.id, attrs)
 
       with {:ok, invitation} <- Repo.insert(changeset) do
-        OrgNotifier.deliver_invitation(invitation, scope.org, scope.user, url_fun.(token))
-        {:ok, invitation}
+        deliver_invitation(scope, invitation, url_fun.(token))
       end
+    end
+  end
+
+  @doc "Resends a pending invitation without invalidating previously emailed links."
+  def resend_invitation(%Scope{} = scope, invitation_id, url_fun) do
+    with :ok <- Policy.authorize(scope, :manage_members) do
+      query =
+        from(i in Invitation,
+          where: i.org_id == ^Scope.org_id(scope) and i.id == ^invitation_id,
+          where: is_nil(i.accepted_at) and i.expires_at > ^DateTime.utc_now()
+        )
+
+      case Repo.one(query) do
+        nil ->
+          {:error, :not_found}
+
+        invitation ->
+          # The original raw token is never stored. Authenticate the same invitation
+          # hash on resend, so retries share its expiry and revocation state.
+          token =
+            Phoenix.Token.sign(SideboardWeb.Endpoint, "invitation-resend", invitation.token_hash)
+
+          deliver_invitation(scope, invitation, url_fun.(token))
+      end
+    end
+  end
+
+  defp deliver_invitation(scope, invitation, url) do
+    result = OrgNotifier.deliver_invitation(invitation, scope.org, scope.user, url)
+    pending = from(i in Invitation, where: i.id == ^invitation.id and is_nil(i.accepted_at))
+
+    case result do
+      {:ok, _} ->
+        Repo.update_all(pending, set: [delivery_status: :sent])
+        {:ok, %{invitation | delivery_status: :sent}}
+
+      {:error, _reason} ->
+        # A failed retry does not undo a previously accepted delivery.
+        Repo.update_all(from(i in pending, where: i.delivery_status != :sent),
+          set: [delivery_status: :failed]
+        )
+
+        {:error, :delivery_failed}
     end
   end
 
@@ -249,18 +291,30 @@ defmodule Sideboard.Orgs do
   Looks up a pending, unexpired invitation by its raw token.
   """
   def get_invitation_by_token(token) when is_binary(token) do
-    with {:ok, raw} <- Base.url_decode64(token, padding: false),
+    with {:ok, hash} <- invitation_hash(token),
          %Invitation{} = invitation <-
            Repo.one(
              from i in Invitation,
                where:
-                 i.token_hash == ^Invitation.hash(raw) and is_nil(i.accepted_at) and
+                 i.token_hash == ^hash and is_nil(i.accepted_at) and
                    i.expires_at > ^DateTime.utc_now(),
                preload: [:org, :invited_by]
            ) do
       {:ok, invitation}
     else
       _ -> {:error, :not_found}
+    end
+  end
+
+  defp invitation_hash(token) do
+    case Base.url_decode64(token, padding: false) do
+      {:ok, raw} when byte_size(raw) == 32 ->
+        {:ok, Invitation.hash(raw)}
+
+      _ ->
+        Phoenix.Token.verify(SideboardWeb.Endpoint, "invitation-resend", token,
+          max_age: 7 * 86_400
+        )
     end
   end
 

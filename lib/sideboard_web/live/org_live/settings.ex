@@ -118,6 +118,17 @@ defmodule SideboardWeb.OrgLive.Settings do
             >
               <span class="flex-1 truncate">{i.email}</span>
               <span class="rounded-full bg-base-200 px-2 py-0.5 text-xs font-semibold">{i.role}</span>
+              <span :if={i.delivery_status == :failed} class="text-sm text-error">Delivery failed</span>
+              <span :if={i.delivery_status == :pending} class="text-sm">Awaiting delivery</span>
+              <button
+                id={"resend-invitation-#{i.id}"}
+                phx-click="resend_invitation"
+                phx-value-id={i.id}
+                phx-disable-with="Sending…"
+                class="btn btn-ghost btn-sm"
+              >
+                Resend
+              </button>
               <button phx-click="revoke_invitation" phx-value-id={i.id} class="btn btn-ghost btn-sm">
                 Revoke
               </button>
@@ -188,7 +199,25 @@ defmodule SideboardWeb.OrgLive.Settings do
   end
 
   def handle_event("invite", %{"invitation" => params}, socket) do
-    case Orgs.invite(socket.assigns.current_scope, params, &url(~p"/invitations/#{&1}")) do
+    result = Orgs.invite(socket.assigns.current_scope, params, &url(~p"/invitations/#{&1}"))
+    invitation_result(socket, result)
+  end
+
+  def handle_event("resend_invitation", %{"id" => id}, socket) do
+    result =
+      Orgs.resend_invitation(socket.assigns.current_scope, id, &url(~p"/invitations/#{&1}"))
+
+    invitation_result(socket, result)
+  end
+
+  def handle_event("revoke_invitation", %{"id" => id}, socket) do
+    socket.assigns.current_scope
+    |> Orgs.revoke_invitation(id)
+    |> member_result(socket, "Invitation revoked.")
+  end
+
+  defp invitation_result(socket, result) do
+    case result do
       {:ok, invitation} ->
         {:noreply,
          socket
@@ -196,14 +225,21 @@ defmodule SideboardWeb.OrgLive.Settings do
          |> load(:members)}
 
       {:error, %Ecto.Changeset{} = changeset} ->
-        {:noreply, assign(socket, invite_form: to_form(changeset))}
-    end
-  end
+        {:noreply, assign(socket, invite_form: to_form(changeset, action: :insert))}
 
-  def handle_event("revoke_invitation", %{"id" => id}, socket) do
-    socket.assigns.current_scope
-    |> Orgs.revoke_invitation(id)
-    |> member_result(socket, "Invitation revoked.")
+      {:error, :delivery_failed} ->
+        {:noreply,
+         socket
+         |> put_flash(
+           :error,
+           "Email delivery failed. Check the mail configuration and resend the pending invitation."
+         )
+         |> load(:members)}
+
+      {:error, _reason} ->
+        {:noreply,
+         socket |> put_flash(:error, "This invitation is unavailable.") |> load(:members)}
+    end
   end
 
   defp member_result({:ok, _}, socket, message) do
