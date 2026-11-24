@@ -70,6 +70,20 @@ defmodule SideboardWeb.ArtifactLiveTest do
       refute has_element?(lv, "#new-folder-form")
     end
 
+    test "shows publications in an open library and respects its active filter", %{
+      conn: conn,
+      scope: scope
+    } do
+      {:ok, lv, _} = live(conn, ~p"/o/#{scope.org.slug}")
+      first = artifact_fixture(scope)
+      assert has_element?(lv, "#artifacts-#{first.id}")
+      render_patch(lv, ~p"/o/#{scope.org.slug}?tag=design")
+      hidden = artifact_fixture(scope)
+      visible = artifact_fixture(scope, tags: ["design"])
+      assert has_element?(lv, "#artifacts-#{visible.id}")
+      refute has_element?(lv, "#artifacts-#{hidden.id}")
+    end
+
     test "shows an empty state", %{conn: conn, scope: scope} do
       {:ok, lv, _html} = live(conn, ~p"/o/#{scope.org.slug}")
       assert has_element?(lv, "#artifacts-empty")

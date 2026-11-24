@@ -503,7 +503,10 @@ defmodule Sideboard.Library do
   def delete_artifact(%Scope{} = scope, artifact_id) do
     with :ok <- Policy.authorize(scope, :write),
          {:ok, artifact} <- fetch(scope, Artifact, artifact_id) do
-      Repo.delete(artifact)
+      with {:ok, deleted} <- Repo.delete(artifact) do
+        broadcast_library_change(deleted)
+        {:ok, deleted}
+      end
     end
   end
 
@@ -769,6 +772,16 @@ defmodule Sideboard.Library do
 
   ## PubSub
 
+  def subscribe_library(%Scope{} = scope) do
+    with :ok <- Policy.authorize(scope, :read) do
+      Phoenix.PubSub.subscribe(Sideboard.PubSub, "library:#{Scope.org_id(scope)}")
+    end
+  end
+
+  def broadcast_library_change(%Artifact{org_id: org_id}) do
+    Phoenix.PubSub.broadcast(Sideboard.PubSub, "library:#{org_id}", :library_changed)
+  end
+
   def artifact_topic(artifact_id), do: "artifact:#{artifact_id}"
 
   @doc """
@@ -781,6 +794,8 @@ defmodule Sideboard.Library do
   end
 
   defp broadcast_version({:ok, %Artifact{} = artifact} = result) do
+    broadcast_library_change(artifact)
+
     Phoenix.PubSub.broadcast(
       Sideboard.PubSub,
       artifact_topic(artifact.id),
@@ -793,6 +808,8 @@ defmodule Sideboard.Library do
   defp broadcast_version(result), do: result
 
   defp broadcast_share({:ok, %Artifact{} = artifact} = result) do
+    broadcast_library_change(artifact)
+
     Phoenix.PubSub.broadcast(
       Sideboard.PubSub,
       artifact_topic(artifact.id),

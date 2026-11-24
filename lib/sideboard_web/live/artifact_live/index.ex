@@ -296,6 +296,8 @@ defmodule SideboardWeb.ArtifactLive.Index do
   def mount(_params, _session, socket) do
     scope = socket.assigns.current_scope
 
+    if connected?(socket), do: Library.subscribe_library(scope)
+
     {:ok,
      socket
      |> assign(
@@ -311,6 +313,20 @@ defmodule SideboardWeb.ArtifactLive.Index do
 
   @impl true
   def handle_params(params, _url, socket) do
+    {:noreply, socket |> assign(:filters, params) |> load_artifacts()}
+  end
+
+  @impl true
+  def handle_info(:library_changed, socket) do
+    {:noreply,
+     socket
+     |> assign_folders()
+     |> assign(:tags, Library.list_tags(socket.assigns.current_scope))
+     |> load_artifacts()}
+  end
+
+  defp load_artifacts(socket) do
+    params = socket.assigns.filters
     scope = socket.assigns.current_scope
     folder = Enum.find(socket.assigns.folders, &(to_string(&1.id) == params["folder"]))
     tag = if params["tag"] not in [nil, ""], do: params["tag"]
@@ -332,10 +348,9 @@ defmodule SideboardWeb.ArtifactLive.Index do
         {Enum.map(hits, &elem(&1, 0)), Map.new(hits, fn {a, snippet} -> {a.id, snippet} end)}
       end
 
-    {:noreply,
-     socket
-     |> assign(folder: folder, tag: tag, q: q, snippets: snippets, count: length(artifacts))
-     |> stream(:artifacts, artifacts, reset: true)}
+    socket
+    |> assign(folder: folder, tag: tag, q: q, snippets: snippets, count: length(artifacts))
+    |> stream(:artifacts, artifacts, reset: true)
   end
 
   @impl true
