@@ -1,5 +1,5 @@
 alias Ecto.Adapters.SQL.Sandbox
-alias Sideboard.{Library, LibraryFixtures, OrgsFixtures, Repo}
+alias Sideboard.{AccountsFixtures, Library, LibraryFixtures, OrgsFixtures, Repo}
 alias SideboardWeb.Endpoint
 
 unless Mix.env() == :test, do: raise("Run browser tests with MIX_ENV=test")
@@ -27,14 +27,24 @@ owner = Sandbox.start_owner!(Repo, shared: true)
 
 try do
   scope = OrgsFixtures.org_scope_fixture()
-  artifact = LibraryFixtures.artifact_fixture(scope, html: "<p>Milestone</p>")
+  AccountsFixtures.set_password(scope.user)
+  artifact = LibraryFixtures.artifact_fixture(scope, html: "<p>First draft</p>")
+
+  {:ok, _artifact} =
+    Library.create_version(scope, artifact.id, 1, %{html: "<p>Milestone</p>", source: :web_code})
+
   {:ok, shared} = Library.share_artifact(scope, artifact.id)
 
   tests = Path.wildcard(Path.expand("../test/browser/*.test.mjs", __DIR__))
 
   {_, status} =
     System.cmd("node", ["--test" | tests],
-      env: [{"SHARED_URL", Endpoint.url() <> "/s/" <> shared.share_token}],
+      env: [
+        {"SHARED_URL", Endpoint.url() <> "/s/" <> shared.share_token},
+        {"ARTIFACT_URL", Endpoint.url() <> "/o/#{scope.org.slug}/a/#{artifact.slug}"},
+        {"EDITOR_EMAIL", scope.user.email},
+        {"EDITOR_PASSWORD", AccountsFixtures.valid_user_password()}
+      ],
       into: IO.stream(),
       stderr_to_stdout: true
     )

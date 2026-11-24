@@ -417,14 +417,24 @@ defmodule SideboardWeb.ArtifactLive.Show do
         </aside>
       </div>
 
-      <dialog :if={@share_open} id="share-dialog" class="modal modal-open">
+      <dialog
+        :if={@share_open}
+        id="share-dialog"
+        class="modal"
+        aria-labelledby="share-dialog-title"
+        phx-hook="ModalDialog"
+        phx-mounted={JS.ignore_attributes("open")}
+        data-dismiss="close_share"
+      >
         <div class="modal-box max-w-md rounded-3xl p-7">
           <div class="flex items-start gap-3">
             <span class="grid place-items-center size-10 rounded-xl bg-primary/10 text-primary shrink-0">
               <.icon name="hero-link" class="size-5" />
             </span>
             <div>
-              <h3 class="font-display text-xl font-bold">Share a read-only link</h3>
+              <h3 id="share-dialog-title" class="font-display text-xl font-bold">
+                Share a read-only link
+              </h3>
               <p class="text-sm text-base-content/70 mt-1">
                 Anyone with the link can view the current version without signing in. They can't see comments or history.
               </p>
@@ -466,15 +476,23 @@ defmodule SideboardWeb.ArtifactLive.Show do
             </button>
           </div>
           <div class="modal-action">
-            <button class="btn btn-sm btn-outline" phx-click="share_dialog">Done</button>
+            <button class="btn btn-sm btn-outline" phx-click="close_share">Done</button>
           </div>
         </div>
-        <div class="modal-backdrop bg-neutral/30" phx-click="share_dialog"></div>
+        <div class="modal-backdrop bg-neutral/30" phx-click="close_share"></div>
       </dialog>
 
-      <dialog :if={@diff} id="diff-dialog" class="modal modal-open">
+      <dialog
+        :if={@diff}
+        id="diff-dialog"
+        class="modal"
+        aria-labelledby="diff-dialog-title"
+        phx-hook="ModalDialog"
+        phx-mounted={JS.ignore_attributes("open")}
+        data-dismiss="close_diff"
+      >
         <div class="modal-box max-w-5xl rounded-3xl">
-          <h3 class="font-display text-xl font-bold mb-4">{@diff.title}</h3>
+          <h3 id="diff-dialog-title" class="font-display text-xl font-bold mb-4">{@diff.title}</h3>
           <.line_diff id="diff-lines" hunks={@diff.hunks} />
           <div class="modal-action">
             <button class="btn btn-sm btn-outline" phx-click="close_diff">Close</button>
@@ -483,9 +501,19 @@ defmodule SideboardWeb.ArtifactLive.Show do
         <div class="modal-backdrop bg-neutral/30" phx-click="close_diff"></div>
       </dialog>
 
-      <dialog :if={@review} id="review-dialog" class="modal modal-open">
+      <dialog
+        :if={@review}
+        id="review-dialog"
+        class="modal"
+        aria-labelledby="review-dialog-title"
+        phx-hook="ModalDialog"
+        phx-mounted={JS.ignore_attributes("open")}
+        data-dismiss="close_review"
+      >
         <div class="modal-box max-w-5xl rounded-3xl">
-          <h3 class="font-display text-xl font-bold">Save as v{@base_version + 1}</h3>
+          <h3 id="review-dialog-title" class="font-display text-xl font-bold">
+            Save as v{@base_version + 1}
+          </h3>
           <p :if={@mode == :text} class="text-sm text-base-content/70 mt-1">
             Text edits save the document as your browser sees it, so the first save can include small formatting changes as well as yours.
           </p>
@@ -702,7 +730,10 @@ defmodule SideboardWeb.ArtifactLive.Show do
   ## Sharing
 
   def handle_event("share_dialog", _params, socket),
-    do: {:noreply, assign(socket, share_open: !socket.assigns.share_open)}
+    do: {:noreply, assign(socket, share_open: true)}
+
+  def handle_event("close_share", _params, socket),
+    do: {:noreply, assign(socket, share_open: false)}
 
   def handle_event("toggle_share", _params, socket) do
     %{current_scope: scope, artifact: artifact} = socket.assigns
