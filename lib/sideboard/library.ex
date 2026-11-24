@@ -491,30 +491,54 @@ defmodule Sideboard.Library do
   end
 
   @doc """
-  Changes title, description, folder or tags. Takes `base_version` like
-  content edits, so metadata written against a stale read is rejected too, but
-  does not create a version.
+  Changes title, description, folder or tags. Both the HTML version and the
+  metadata revision must match the caller's read. Legacy calls without a
+  revision target the initial metadata revision. A successful metadata write
+  advances its revision independently of HTML history.
   """
-  def update_artifact(%Scope{} = scope, artifact_id, base_version, attrs)
-      when is_integer(base_version) do
+  def update_artifact(
+        %Scope{} = scope,
+        artifact_id,
+        base_version,
+        attrs,
+        base_metadata_revision \\ 1
+      )
+      when is_integer(base_version) and is_integer(base_metadata_revision) do
     attrs = stringify(attrs)
 
     with :ok <- Policy.authorize(scope, :write),
          :ok <- check_folder(scope, attrs) do
-      Repo.transact(fn -> do_update_artifact(scope, artifact_id, base_version, attrs) end)
-      |> handle_stale(scope, artifact_id, base_version)
+      result =
+        Repo.transact(fn ->
+          do_update_artifact(scope, artifact_id, base_version, attrs, base_metadata_revision)
+        end)
+
+      with {:ok, artifact} <- handle_stale(result, scope, artifact_id, base_version) do
+        broadcast_library_change(artifact)
+        {:ok, artifact}
+      end
     end
   end
 
-  defp do_update_artifact(scope, artifact_id, base_version, attrs) do
+  defp do_update_artifact(scope, artifact_id, base_version, attrs, revision) do
     with {:ok, artifact} <- lock_artifact(scope, artifact_id),
-         :ok <- check_base(artifact, base_version) do
+         :ok <- check_base(artifact, base_version),
+         :ok <- check_metadata_revision(artifact, revision) do
       artifact
       |> Repo.preload(:tags)
       |> Artifact.changeset(attrs)
       |> put_tags(scope, attrs)
+      |> Ecto.Changeset.put_change(:metadata_revision, revision + 1)
       |> Repo.update()
     end
+  end
+
+  defp check_metadata_revision(%Artifact{metadata_revision: revision}, revision), do: :ok
+
+  defp check_metadata_revision(artifact, base) do
+    {:error,
+     {:metadata_conflict,
+      %{base_metadata_revision: base, current_metadata_revision: artifact.metadata_revision}}}
   end
 
   def delete_artifact(%Scope{} = scope, artifact_id) do

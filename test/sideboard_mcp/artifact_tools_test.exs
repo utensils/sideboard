@@ -118,10 +118,23 @@ defmodule SideboardMCP.ArtifactToolsTest do
     assert {updated["title"], updated["tags"], updated["folder_id"]} ==
              {"Renamed", ["new"], folder.id}
 
-    assert {:ok, %{"artifact" => %{"folder_id" => nil, "version" => 1}}} =
+    assert updated["metadata_revision"] == 2
+
+    assert {:error, %{"error" => "metadata_conflict", "current_metadata_revision" => 2}} =
              MCP.call(token, "update_artifact_metadata", %{
                "artifact_id" => artifact.id,
                "base_version" => 1,
+               "tags" => ["late"]
+             })
+
+    assert {:ok, %{"metadata_revision" => read_revision, "tags" => ["new"]}} =
+             MCP.call(token, "get_artifact", %{"artifact_id" => artifact.id})
+
+    assert {:ok, %{"artifact" => %{"folder_id" => nil, "version" => 1, "metadata_revision" => 3}}} =
+             MCP.call(token, "update_artifact_metadata", %{
+               "artifact_id" => artifact.id,
+               "base_version" => 1,
+               "base_metadata_revision" => read_revision,
                "folder_id" => 0
              })
   end

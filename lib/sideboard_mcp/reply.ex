@@ -8,6 +8,7 @@ defmodule SideboardMCP.Reply do
     * `insufficient_scope` - the token wasn't granted the needed scope
     * `invalid` - arguments failed validation (`errors` says which)
     * `version_conflict` - `base_version` is stale; re-read and retry
+    * `metadata_conflict` - metadata has changed; re-read and retry
     * `edit_failed` - an `old_string` didn't match exactly once
   """
 
@@ -85,7 +86,8 @@ defmodule SideboardMCP.Reply do
       artifact: SideboardMCP.Present.artifact(artifact, scope),
       message:
         "Saved. The artifact is at version #{artifact.current_version_number}; " <>
-          "use base_version #{artifact.current_version_number} for your next change."
+          "use base_version #{artifact.current_version_number} for your next change. " <>
+          "For metadata edits, also pass base_metadata_revision #{artifact.metadata_revision}."
     })
   end
 
@@ -112,6 +114,19 @@ defmodule SideboardMCP.Reply do
           "Call get_artifact to read version #{current}, check whether your change still " <>
             "applies, then retry with base_version #{current}."
       }
+    )
+  end
+
+  def write_result(frame, {:error, {:metadata_conflict, details}}, _artifact_id) do
+    fail(
+      frame,
+      "metadata_conflict",
+      "Artifact metadata has changed to revision #{details.current_metadata_revision}.",
+      Map.put(
+        details,
+        :hint,
+        "Call get_artifact, review the current metadata, and retry with its metadata_revision as base_metadata_revision."
+      )
     )
   end
 

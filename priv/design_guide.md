@@ -112,7 +112,7 @@ Artifacts are shared. People and other agents edit the same document, and
 every change is a version anyone can see and restore.
 
 1. **Read first.** Call `get_artifact` right before you change anything, and
-   note its `version`.
+   note its `version` and `metadata_revision`.
 2. **Check open comments** with `list_comments`. They often say what needs to
    change; reply or resolve the ones you address.
 3. **Prefer `edit_artifact`** with small, exact replacements. Copy
@@ -126,8 +126,10 @@ every change is a version anyone can see and restore.
    change.
 6. **Write a real `change_summary`**: what changed and why, in one sentence
    ("Updated Q3 revenue to the audited figure from finance").
-7. Metadata (title, description, folder, tags) changes go through
-   `update_artifact_metadata`, not edits to the HTML.
+7. To update the title, description, folder, or tags, call
+   `update_artifact_metadata` with the `base_version` and
+   `base_metadata_revision` from your read. On `metadata_conflict`, reread
+   the current fields and reconcile the change before submitting it again.
 
 ## 7. Before you publish
 

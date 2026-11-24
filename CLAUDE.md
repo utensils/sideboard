@@ -75,7 +75,8 @@ we have settled on. Phoenix/Elixir coding guidelines from the generator are in
   storage.
 - Versions are immutable. Every write takes `base_version` and is a
   compare-and-swap inside a transaction (`SELECT … FOR UPDATE`); mismatches
-  return a conflict, never a silent overwrite. Same rule for people and agents.
+  return a conflict. Metadata writes also check and advance `metadata_revision`
+  under the artifact lock. Both checks apply to people and agents.
 - Artifacts are served from a separate origin (`usercontent.localhost` in dev)
   inside a sandboxed iframe without `allow-same-origin`, using short-lived
   signed tokens rather than cookies.

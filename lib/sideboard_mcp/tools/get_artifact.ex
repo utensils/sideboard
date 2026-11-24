@@ -7,6 +7,7 @@ defmodule SideboardMCP.Tools.GetArtifact do
   the result is what you pass as `base_version` to edit_artifact,
   replace_artifact, update_artifact_metadata or restore_version. Check open
   comments (list_comments) before editing, since they may ask for changes.
+  For metadata writes also pass `metadata_revision` as `base_metadata_revision`.
   """
   use Anubis.Server.Component,
     type: :tool,

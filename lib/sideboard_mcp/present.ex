@@ -17,6 +17,7 @@ defmodule SideboardMCP.Present do
       folder_id: artifact.folder_id,
       tags: tags(artifact),
       version: artifact.current_version_number,
+      metadata_revision: artifact.metadata_revision,
       url: url(~p"/o/#{scope.org.slug}/a/#{artifact.slug}"),
       updated_at: iso(artifact.updated_at)
     }

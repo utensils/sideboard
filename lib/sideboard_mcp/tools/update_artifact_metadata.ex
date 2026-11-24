@@ -3,7 +3,8 @@ defmodule SideboardMCP.Tools.UpdateArtifactMetadata do
   Changes an artifact's title, description, folder or tags without touching
   its HTML (no new version is created). Only the fields you pass change;
   `tags` replaces the whole tag list. Pass `folder_id: 0` to move it to the
-  top level. Requires the current `base_version`, like content edits.
+  top level. Pass the `version` and `metadata_revision` from get_artifact as
+  `base_version` and `base_metadata_revision`. Reread on conflict.
   """
   use Anubis.Server.Component,
     type: :tool,
@@ -18,6 +19,10 @@ defmodule SideboardMCP.Tools.UpdateArtifactMetadata do
     field :base_version, :integer,
       required: true,
       description: "The version you read (get_artifact's `version`)"
+
+    field :base_metadata_revision, :integer,
+      description:
+        "The metadata_revision returned by get_artifact. Defaults to 1 for older clients."
 
     field :title, :string, description: "New title"
     field :description, :string, description: "New description"
@@ -37,7 +42,15 @@ defmodule SideboardMCP.Tools.UpdateArtifactMetadata do
         |> Map.reject(fn {_key, value} -> is_nil(value) end)
         |> move_to_top_level()
 
-      result = Library.update_artifact(scope, params.artifact_id, params.base_version, attrs)
+      result =
+        Library.update_artifact(
+          scope,
+          params.artifact_id,
+          params.base_version,
+          attrs,
+          params[:base_metadata_revision] || 1
+        )
+
       Reply.write_result(frame, result, params.artifact_id)
     end)
   end
