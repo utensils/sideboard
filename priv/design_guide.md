@@ -108,8 +108,9 @@ labeled axes with units, and the numbers available in text or a table.
 
 ## 6. Editing someone else's artifact
 
-Artifacts are shared. People and other agents edit the same document, and
-every change is a version anyone can see and restore.
+People and agents edit the same document. Each saved HTML change creates a
+version that workspace members can inspect and editors can restore. The title,
+description, folder, and tags keep their current values through a restore.
 
 1. **Read first.** Call `get_artifact` right before you change anything, and
    note its `version` and `metadata_revision`.

@@ -340,6 +340,10 @@ defmodule SideboardWeb.ArtifactLive.Show do
             reply_form={@reply_form}
           />
 
+          <p :if={@panel == :history} id="history-scope" class="text-sm text-base-content/70">
+            History records the artifact’s HTML. Restoring a version keeps the current title,
+            description, folder, and tags.
+          </p>
           <ol :if={@panel == :history} id="history-panel" class="flex-1 min-h-0 overflow-y-auto">
             <li
               :for={{v, i} <- Enum.with_index(@versions)}

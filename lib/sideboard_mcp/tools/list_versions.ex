@@ -2,7 +2,8 @@ defmodule SideboardMCP.Tools.ListVersions do
   @moduledoc """
   Lists an artifact's version history, newest first: number, author (person
   or agent), change summary and time. Read a specific version with
-  get_artifact's `version`, and roll back with restore_version.
+  get_artifact's `version`. restore_version copies its HTML into a new version
+  and keeps the current title, description, folder and tags.
   """
   use Anubis.Server.Component,
     type: :tool,
