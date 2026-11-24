@@ -112,6 +112,28 @@ defmodule Sideboard.Orgs do
 
   ## Memberships
 
+  def membership_role(%Scope{user: %{id: user_id}, org: %{id: org_id}}) do
+    Repo.one(
+      from m in Membership, where: m.user_id == ^user_id and m.org_id == ^org_id, select: m.role
+    )
+  end
+
+  def subscribe_memberships(%User{id: id}) do
+    Phoenix.PubSub.subscribe(Sideboard.PubSub, "user:#{id}:memberships")
+  end
+
+  defp broadcast_membership({:ok, membership} = result) do
+    Phoenix.PubSub.broadcast(
+      Sideboard.PubSub,
+      "user:#{membership.user_id}:memberships",
+      {:membership_changed, membership.org_id}
+    )
+
+    result
+  end
+
+  defp broadcast_membership(result), do: result
+
   def list_members(%Scope{} = scope) do
     with :ok <- Policy.authorize(scope, :read) do
       from(m in Membership,
@@ -140,7 +162,7 @@ defmodule Sideboard.Orgs do
          :ok <- Policy.authorize(scope, :manage_members),
          {:ok, membership} <- get_membership(scope, membership_id),
          :ok <- check_owner_change(scope, membership, role) do
-      membership |> Membership.changeset(%{role: role}) |> Repo.update()
+      membership |> Membership.changeset(%{role: role}) |> Repo.update() |> broadcast_membership()
     end
   end
 
@@ -148,7 +170,7 @@ defmodule Sideboard.Orgs do
     with :ok <- Policy.authorize(scope, :manage_members),
          {:ok, membership} <- get_membership(scope, membership_id),
          :ok <- check_owner_change(scope, membership, nil) do
-      Repo.delete(membership)
+      membership |> Repo.delete() |> broadcast_membership()
     end
   end
 
