@@ -71,6 +71,22 @@ agents are listed, and can be disconnected, under **Connected agents**
 Either way the agent acts as you in that one workspace, limited to the scopes
 you approved and to your role.
 
+## Review your first plan together
+
+1. Open the workspace switcher and choose your team workspace, or select **New team workspace** to start one. Use the same workspace when authorizing your agent.
+2. Open **Connect an agent**, copy the command for this installation, and authorize artifact reads and writes. Ask the agent to “Publish a Sideboard artifact called Launch plan with an owner, a target date, and three milestones.”
+3. Leave the library open while the agent publishes. Open **Launch plan** when it appears, or search for its title. Check the owner and date in the document.
+4. Choose **Invite** in the team library. Invite a teammate as a **viewer**. They should open the invitation while signed in with the invited email address.
+5. As the reviewer, select a milestone in the plan, choose **Comment on selection**, and ask for a change. As the editor, open **Comments**, reply, and use **Edit → Edit text** to make the change.
+6. Choose **Review & save**, inspect the diff, add a summary, and save the version. Resolve the thread after checking the change. Open **History** to compare the two versions.
+
+| Workspace role | What the person can do |
+| --- | --- |
+| Viewer | Read artifacts, start and reply to comments, and resolve threads. |
+| Editor | Also publish and edit artifacts, restore versions, and manage public links. |
+| Admin | Also invite and manage members and configure workspace settings and the artifact theme. |
+| Owner | Also grant or remove the owner role. A workspace must retain an owner. |
+
 ## Working with artifacts
 
 - **Edit text** edits the document in place (its scripts are paused so you
