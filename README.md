@@ -117,5 +117,7 @@ Use GitHub or Google sign-in until a Swoosh adapter is set up.
 mix precommit         # compile --warnings-as-errors, format, credo --strict, test
 ```
 
+Run the [Chrome regression tests](test/browser/README.md) to check interactions in a real browser.
+
 See `CLAUDE.md` for conventions. Commits follow Conventional Commits;
 release-please maintains `CHANGELOG.md` and the version in `mix.exs`.

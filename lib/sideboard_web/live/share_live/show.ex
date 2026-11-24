@@ -35,6 +35,7 @@ defmodule SideboardWeb.ShareLive.Show do
       <div :if={@artifact} class="flex-1 p-3 sm:p-6">
         <.artifact_frame
           id="artifact-frame"
+          comments={false}
           src={@frame_url}
           title={@artifact.title}
           class="mx-auto max-w-6xl h-[calc(100dvh-7.5rem)] rounded-box border border-base-300 overflow-hidden shadow-[0_18px_40px_-24px_rgb(25_26_44/0.3)]"
@@ -68,6 +69,11 @@ defmodule SideboardWeb.ShareLive.Show do
         raise SideboardWeb.ShareLive.NotFound
     end
   end
+
+  # Open tabs may still have the previous frame hook during a deployment.
+  @impl true
+  def handle_event(event, _params, socket) when event in ["selection", "anchors_found"],
+    do: {:noreply, socket}
 
   # Re-checks the link on every change, so turning sharing off reaches open
   # pages with the next version.

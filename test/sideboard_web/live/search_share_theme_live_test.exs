@@ -63,6 +63,9 @@ defmodule SideboardWeb.SearchShareThemeLiveTest do
 
       assert has_element?(lv, "#shared-title", "Public <report>")
       refute html =~ "Public <report>"
+      assert has_element?(lv, "#artifact-frame[data-comments=false]")
+      lv |> element("#artifact-frame") |> render_hook("selection", %{anchor: %{quote: "report"}})
+      assert has_element?(lv, "#shared-title")
       refute has_element?(lv, "#comments-panel")
       refute has_element?(lv, "#edit-text")
 
