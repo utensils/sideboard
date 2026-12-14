@@ -93,9 +93,25 @@ defmodule SideboardWeb.ArtifactLiveTest do
       refute has_element?(lv, "#onboarding a[href='/orgs/new']")
     end
 
-    test "shows an empty state", %{conn: conn, scope: scope} do
+    test "shows an empty state with setup instructions for Claude Code, Codex and Antigravity", %{
+      conn: conn,
+      scope: scope
+    } do
       {:ok, lv, _html} = live(conn, ~p"/o/#{scope.org.slug}")
       assert has_element?(lv, "#artifacts-empty")
+
+      assert has_element?(
+               lv,
+               "#onboarding-mcp-command",
+               "claude mcp add --transport http sideboard"
+             )
+
+      lv |> element("#onboarding-mcp-tab-codex") |> render_click()
+      assert has_element?(lv, "#onboarding-mcp-command", "codex mcp add sideboard --url")
+
+      lv |> element("#onboarding-mcp-tab-antigravity") |> render_click()
+      assert has_element?(lv, "#onboarding-mcp-command", "agy mcp add sideboard")
+      assert has_element?(lv, "#onboarding-mcp-config", ~s("serverUrl"))
     end
   end
 

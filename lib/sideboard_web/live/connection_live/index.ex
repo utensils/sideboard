@@ -2,9 +2,11 @@ defmodule SideboardWeb.ConnectionLive.Index do
   use SideboardWeb, :live_view
 
   import SideboardWeb.ArtifactComponents, only: [time_ago: 1]
+  import SideboardWeb.McpSetupComponents, only: [mcp_setup: 1]
 
   alias Sideboard.OAuth
   alias Sideboard.OAuth.Client
+  alias SideboardWeb.McpSetupComponents
 
   @impl true
   def render(assigns) do
@@ -32,10 +34,7 @@ defmodule SideboardWeb.ConnectionLive.Index do
             </p>
           </div>
         </div>
-        <.copy_command
-          id="connect-command"
-          command={"claude mcp add --transport http sideboard #{@mcp_url}"}
-        />
+        <.mcp_setup id="connect-agent" mcp_url={@mcp_url} client={@mcp_client} />
         <p class="text-sm text-base-content/65">
           Other clients: add a remote MCP server with the URL <code class="font-mono text-base-content">{@mcp_url}</code>.
           Prefer a token? <.link
@@ -87,11 +86,19 @@ defmodule SideboardWeb.ConnectionLive.Index do
   def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> assign(page_title: "Connected agents", mcp_url: SideboardMCP.resource_url())
+     |> assign(
+       page_title: "Connected agents",
+       mcp_url: SideboardMCP.resource_url(),
+       mcp_client: :claude
+     )
      |> assign_grants()}
   end
 
   @impl true
+  def handle_event("select_mcp_client", %{"client" => client}, socket) do
+    {:noreply, assign(socket, :mcp_client, McpSetupComponents.parse_client(client))}
+  end
+
   def handle_event("revoke", %{"id" => id}, socket) do
     case OAuth.revoke_grant(socket.assigns.current_scope, id) do
       {:ok, _grant} ->

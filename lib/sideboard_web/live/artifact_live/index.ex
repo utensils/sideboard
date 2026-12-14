@@ -2,9 +2,11 @@ defmodule SideboardWeb.ArtifactLive.Index do
   use SideboardWeb, :live_view
 
   import SideboardWeb.ArtifactComponents
+  import SideboardWeb.McpSetupComponents, only: [mcp_setup: 1]
 
   alias Sideboard.{Library, Policy}
   alias Sideboard.Library.Folder
+  alias SideboardWeb.McpSetupComponents
 
   @impl true
   def render(assigns) do
@@ -125,6 +127,7 @@ defmodule SideboardWeb.ArtifactLive.Index do
           <.onboarding
             :if={@q == "" && is_nil(@folder) && is_nil(@tag)}
             mcp_url={@mcp_url}
+            mcp_client={@mcp_client}
             scope={@current_scope}
             can_write={@can_write}
           />
@@ -212,6 +215,7 @@ defmodule SideboardWeb.ArtifactLive.Index do
   end
 
   attr :mcp_url, :string, required: true
+  attr :mcp_client, :atom, required: true
   attr :scope, :any, required: true
   attr :can_write, :boolean, required: true
 
@@ -244,10 +248,7 @@ defmodule SideboardWeb.ArtifactLive.Index do
                 Add Sideboard as an MCP server. Your agent signs in as you, and you approve what it can do.
               </p>
             </div>
-            <.copy_command
-              id="onboarding-mcp"
-              command={"claude mcp add --transport http sideboard #{@mcp_url}"}
-            />
+            <.mcp_setup id="onboarding-mcp" mcp_url={@mcp_url} client={@mcp_client} />
             <p class="text-sm text-base-content/65">
               Other clients: add a remote MCP server with the URL <code class="font-mono text-base-content">{@mcp_url}</code>.
               Prefer a token? <.link
@@ -343,7 +344,8 @@ defmodule SideboardWeb.ArtifactLive.Index do
        page_title: scope.org.name,
        org_slug: scope.org.slug,
        can_write: Policy.can?(scope, :write),
-       mcp_url: SideboardMCP.resource_url()
+       mcp_url: SideboardMCP.resource_url(),
+       mcp_client: :claude
      )
      |> assign_folders()
      |> assign(:tags, Library.list_tags(scope))
@@ -407,6 +409,10 @@ defmodule SideboardWeb.ArtifactLive.Index do
   end
 
   @impl true
+  def handle_event("select_mcp_client", %{"client" => client}, socket) do
+    {:noreply, assign(socket, :mcp_client, McpSetupComponents.parse_client(client))}
+  end
+
   def handle_event("search", %{"q" => q}, socket) do
     params =
       [folder: socket.assigns.folder && socket.assigns.folder.id, tag: socket.assigns.tag, q: q]

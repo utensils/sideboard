@@ -432,18 +432,32 @@ defmodule SideboardWeb.CoreComponents do
   end
 
   @doc """
-  A shell command on a dark strip with a Copy button.
+  A shell command or code snippet on a dark strip with a Copy button.
   """
   attr :id, :string, required: true
   attr :command, :string, required: true
+  attr :multiline, :boolean, default: false
 
   def copy_command(assigns) do
     ~H"""
-    <div class="flex items-center gap-3 rounded-xl bg-[#191a2c] text-[#e7e8ff] pl-4 pr-2 py-2 font-mono text-[13px]">
-      <code id={@id} class="flex-1 overflow-x-auto whitespace-nowrap py-1">{@command}</code>
+    <div class={[
+      "flex gap-3 rounded-xl bg-[#191a2c] text-[#e7e8ff] pl-4 pr-2 py-2 font-mono text-[13px]",
+      if(@multiline, do: "items-start", else: "items-center")
+    ]}>
+      <pre
+        :if={@multiline}
+        id={@id}
+        class="flex-1 overflow-x-auto whitespace-pre py-1 leading-relaxed m-0"
+      >{@command}</pre>
+      <code :if={!@multiline} id={@id} class="flex-1 overflow-x-auto whitespace-nowrap py-1">
+        {@command}
+      </code>
       <button
         type="button"
-        class="btn btn-xs border-0 bg-white/10 text-white hover:bg-white/20 shrink-0"
+        class={[
+          "btn btn-xs border-0 bg-white/10 text-white hover:bg-white/20 shrink-0",
+          @multiline && "mt-0.5"
+        ]}
         phx-click={JS.dispatch("sideboard:copy", to: "##{@id}")}
       >
         Copy

@@ -46,27 +46,96 @@ Agents use Sideboard through its MCP server at `/mcp` (Streamable HTTP). It
 serves both the stateless 2026-07-28 protocol and the earlier session-based
 ones.
 
-**With OAuth (recommended).** Add the server and let the client sign in:
+### With OAuth (recommended)
 
-```sh
-claude mcp add --transport http sideboard http://localhost:4000/mcp
-```
-
-Then run `/mcp` in Claude Code and choose to authenticate. Sideboard asks you
-to log in, pick a workspace and approve what the agent may do. Connected
-agents are listed, and can be disconnected, under **Connected agents**
+Add Sideboard as a remote MCP server and sign in through your browser. Sideboard
+asks you to log in, pick a workspace and approve what the agent may do.
+Connected agents are listed, and can be disconnected, under **Connected agents**
 (`/o/<workspace>/connections`).
 
-**With a personal API token**, for scripts and clients without OAuth:
+- **Claude Code:**
+
+  ```sh
+  claude mcp add --transport http sideboard http://localhost:4000/mcp
+  ```
+
+  Then run `/mcp` in Claude Code and choose to authenticate.
+
+- **Codex:**
+
+  ```sh
+  codex mcp add sideboard --url http://localhost:4000/mcp
+  codex mcp login sideboard
+  ```
+
+- **Antigravity:**
+
+  ```sh
+  agy mcp add sideboard http://localhost:4000/mcp
+  ```
+
+  Or add the server to `~/.gemini/config/mcp_config.json` (shared by
+  Antigravity App, IDE and CLI):
+
+  ```json
+  {
+    "mcpServers": {
+      "sideboard": {
+        "serverUrl": "http://localhost:4000/mcp"
+      }
+    }
+  }
+  ```
+
+  Then authenticate in Antigravity CLI with `/mcp`, or in Antigravity App / IDE
+  under **Customizations → MCP Servers**.
+
+### With a personal API token
+
+For scripts and clients without OAuth:
 
 1. In a workspace, open **API tokens** from the workspace menu
    (`/o/<workspace>/tokens`), pick scopes and create a token.
-2. Pass it as a header:
+2. Configure your client with the token:
 
-   ```sh
-   claude mcp add --transport http sideboard http://localhost:4000/mcp \
-     --header "Authorization: Bearer sb_pat_..."
-   ```
+   - **Claude Code:**
+
+     ```sh
+     claude mcp add --transport http sideboard http://localhost:4000/mcp \
+       --header "Authorization: Bearer sb_pat_..."
+     ```
+
+   - **Codex:**
+
+     ```sh
+     export SIDEBOARD_TOKEN="sb_pat_..."
+     codex mcp add sideboard --url http://localhost:4000/mcp \
+       --bearer-token-env-var SIDEBOARD_TOKEN
+     ```
+
+     Add `export SIDEBOARD_TOKEN=...` to your shell profile so it persists
+     across sessions.
+
+   - **Antigravity:**
+
+     ```sh
+     agy mcp add --header "Authorization: Bearer sb_pat_..." sideboard http://localhost:4000/mcp
+     ```
+
+     Or add it to `~/.gemini/config/mcp_config.json`:
+
+     ```json
+     {
+       "mcpServers": {
+         "sideboard": {
+           "serverUrl": "http://localhost:4000/mcp",
+           "headers": {
+             "Authorization": "Bearer sb_pat_..."
+           }
+         }
+       }
+     }
+     ```
 
 Either way the agent acts as you in that one workspace, limited to the scopes
 you approved and to your role.

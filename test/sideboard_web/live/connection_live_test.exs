@@ -12,6 +12,35 @@ defmodule SideboardWeb.ConnectionLiveTest do
     %{scope: scope, conn: log_in_user(conn, scope.user)}
   end
 
+  test "switches setup instructions between Claude Code, Codex and Antigravity", %{
+    conn: conn,
+    scope: scope
+  } do
+    {:ok, lv, _html} = live(conn, ~p"/o/#{scope.org.slug}/connections")
+
+    assert has_element?(
+             lv,
+             "#connect-agent-command",
+             "claude mcp add --transport http sideboard"
+           )
+
+    lv |> element("#connect-agent-tab-codex") |> render_click()
+    assert has_element?(lv, "#connect-agent-command", "codex mcp add sideboard --url")
+    assert has_element?(lv, "#connect-agent-panel", "codex mcp login sideboard")
+
+    lv |> element("#connect-agent-tab-antigravity") |> render_click()
+    assert has_element?(lv, "#connect-agent-command", "agy mcp add sideboard")
+    assert has_element?(lv, "#connect-agent-config", ~s("serverUrl"))
+
+    lv |> element("#connect-agent-tab-claude") |> render_click()
+
+    assert has_element?(
+             lv,
+             "#connect-agent-command",
+             "claude mcp add --transport http sideboard"
+           )
+  end
+
   test "lists connected agents and disconnects them", %{conn: conn, scope: scope} do
     {:ok, lv, _html} = live(conn, ~p"/o/#{scope.org.slug}/connections")
     assert has_element?(lv, "#no-grants")
