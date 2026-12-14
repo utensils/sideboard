@@ -25,6 +25,26 @@ defmodule SideboardWeb.TokenLiveTest do
 
     [raw] = Regex.run(~r/sb_pat_[A-Za-z0-9_-]+/, html)
     assert has_element?(lv, "#new-token", "claude mcp add --transport http sideboard")
+
+    lv |> element("#new-token-connect-tab-codex") |> render_click()
+    assert has_element?(lv, "#new-token-connect-command", ~s(export SIDEBOARD_TOKEN="#{raw}"))
+
+    assert has_element?(
+             lv,
+             "#new-token-connect-command",
+             "--bearer-token-env-var SIDEBOARD_TOKEN"
+           )
+
+    lv |> element("#new-token-connect-tab-antigravity") |> render_click()
+
+    assert has_element?(
+             lv,
+             "#new-token-connect-command",
+             ~s(agy mcp add --header "Authorization: Bearer #{raw}" sideboard)
+           )
+
+    assert has_element?(lv, "#new-token-connect-config", ~s("Authorization": "Bearer #{raw}"))
+
     assert {:ok, agent_scope} = Agents.authenticate_api_token(raw)
     assert agent_scope.grants == ["artifacts:read"]
     assert agent_scope.role == :viewer

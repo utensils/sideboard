@@ -2,8 +2,10 @@ defmodule SideboardWeb.TokenLive.Index do
   use SideboardWeb, :live_view
 
   import SideboardWeb.ArtifactComponents, only: [time_ago: 1]
+  import SideboardWeb.McpSetupComponents, only: [mcp_setup: 1]
 
   alias Sideboard.{Agents, Policy}
+  alias SideboardWeb.McpSetupComponents
 
   @expiry_options [{"Never", ""}, {"30 days", "30"}, {"90 days", "90"}, {"1 year", "365"}]
 
@@ -33,10 +35,12 @@ defmodule SideboardWeb.TokenLive.Index do
           Copy your new token now. You won't be able to see it again.
         </p>
         <.copy_command id="new-token-value" command={@new_token} />
-        <p class="text-sm font-semibold">Connect Claude Code:</p>
-        <.copy_command
-          id="new-token-command"
-          command={"claude mcp add --transport http sideboard #{@mcp_url} --header \"Authorization: Bearer #{@new_token}\""}
+        <p class="text-sm font-semibold">Connect an agent:</p>
+        <.mcp_setup
+          id="new-token-connect"
+          mcp_url={@mcp_url}
+          token={@new_token}
+          client={@mcp_client}
         />
       </div>
 
@@ -49,7 +53,11 @@ defmodule SideboardWeb.TokenLive.Index do
       >
         <div class="p-6 space-y-2">
           <h2 class="font-display text-lg font-semibold">New token</h2>
-          <.input field={@form[:name]} label="Name" placeholder="e.g. Claude, CI script" />
+          <.input
+            field={@form[:name]}
+            label="Name"
+            placeholder="e.g. Claude, Codex, Antigravity, CI script"
+          />
           <fieldset class="fieldset">
             <legend class="label">Scopes</legend>
             <label :for={scope <- @scopes} class="label gap-2">
@@ -126,6 +134,7 @@ defmodule SideboardWeb.TokenLive.Index do
        scopes: Policy.oauth_scopes(),
        expiry_options: @expiry_options,
        mcp_url: SideboardMCP.resource_url(),
+       mcp_client: :claude,
        new_token: nil,
        expires_in: ""
      )
@@ -134,6 +143,10 @@ defmodule SideboardWeb.TokenLive.Index do
   end
 
   @impl true
+  def handle_event("select_mcp_client", %{"client" => client}, socket) do
+    {:noreply, assign(socket, :mcp_client, McpSetupComponents.parse_client(client))}
+  end
+
   def handle_event("validate", %{"api_token" => params}, socket) do
     changeset =
       params |> token_attrs() |> Agents.change_api_token() |> Map.put(:action, :validate)
